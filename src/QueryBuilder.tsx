@@ -17,12 +17,27 @@ function makeFilter({ field, op, text }: DraftFilter, column: Column): QueryFilt
   if (op === 'in') {
     return { field, op, value: text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean).map((line) => filterValue(column, line)) };
   }
+  if (op === 'has_any') return { field, op, value: text.split(/\r?\n/).map((line) => line.trim()).filter(Boolean) };
   return { field, op, value: filterValue(column, text.trim()) };
 }
 
 function FilterValue({ draft, column, onInput }: { draft: DraftFilter; column: Column; onInput: (text: string) => void }) {
   if (draft.op === 'is_null' || draft.op === 'is_not_null') return null;
-  if (draft.op === 'in') return (
+  if (draft.op === 'has_any' && column.values) {
+    const selected = draft.text.split('\n').filter(Boolean);
+    return (
+      <fieldset className="amenity-options">
+        <legend>Match any listed item</legend>
+        {column.values.map((value) => <label key={value}>
+          <input type="checkbox" checked={selected.includes(value)}
+            disabled={selected.length >= maxListValues && !selected.includes(value)}
+            onChange={(event) => onInput((event.target.checked ? [...selected, value] : selected.filter((item) => item !== value)).join('\n'))} />
+          {value}
+        </label>)}
+      </fieldset>
+    );
+  }
+  if (draft.op === 'in' || draft.op === 'has_any') return (
     <label className="query-field">
       <span>Values, one per line</span>
       <textarea rows={2} value={draft.text} maxLength={maxListValues * (maxFilterLength + 1)} required onChange={(event) => onInput(event.target.value)} />

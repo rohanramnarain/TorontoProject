@@ -6,7 +6,7 @@ import { manifestSchema } from '../../src/core/manifest';
 const manifestUrl = new URL('../../public/data/manifest.json', import.meta.url);
 const manifest = manifestSchema.parse(JSON.parse(readFileSync(manifestUrl, 'utf8')));
 const snapshot = new URL(manifest.snapshot.assetPath.split('/').at(-1)!, manifestUrl);
-const records: { asset_name: string; facility_type: string; amenities: string }[] = parse(readFileSync(snapshot), { columns: true });
+const records: { asset_name: string; facility_type: string; amenities: string; former_municipality: string }[] = parse(readFileSync(snapshot), { columns: true });
 const counts = new Map<string, number>();
 for (const { facility_type } of records) counts.set(facility_type, (counts.get(facility_type) ?? 0) + 1);
 const parks = records.filter((row) => row.facility_type === 'Park');
@@ -14,7 +14,7 @@ const offLeashNames = parks.filter((row) => row.amenities.split(', ').includes('
 const playgroundNames = parks.filter((row) => row.amenities.split(', ').includes('Playground')).map(({ asset_name }) => asset_name).sort().reverse();
 const count = (value: number) => value.toLocaleString('en-CA');
 
-test('calculates all three examples locally from the published snapshot', async ({ page, baseURL }) => {
+test('calculates the inventory, grouping and off-leash examples locally from the published snapshot', async ({ page, baseURL }) => {
   const origins = new Set<string>();
   page.context().on('request', (request) => {
     const url = new URL(request.url());
@@ -46,6 +46,35 @@ test('calculates all three examples locally from the published snapshot', async 
   expect(wasmResponse.ok()).toBe(true);
   expect(wasmResponse.headers()['content-type']).toContain('application/wasm');
   expect([...origins]).toEqual([baseURL]);
+});
+
+test('edits the either-court example and restricts its union to Scarborough at phone width', async ({ page }) => {
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto('/');
+  const results = page.getByRole('region', { name: 'Results' });
+  const countResult = results.locator('.count-result strong');
+  const localParks = parks.filter((record) => record.former_municipality === 'Scarborough');
+  const withCourt = (record: typeof parks[number]) => record.amenities.split(', ').some((item) => ['Tennis Court', 'Pickleball Court'].includes(item));
+  await page.getByRole('button', { name: 'How many parks are in Scarborough?' }).click();
+  await expect(countResult).toHaveText(count(localParks.length));
+  await results.getByText('How this was calculated', { exact: true }).click();
+  await expect(results.getByRole('link', { name: 'City of Toronto former municipality boundaries' })).toHaveAttribute('href', manifest.geo!.formerMunicipalities!.portalUrl);
+  await page.getByRole('button', { name: 'How many parks list a tennis court or a pickleball court?' }).click();
+  await expect(countResult).toHaveText(count(parks.filter(withCourt).length));
+  await results.getByRole('button', { name: 'Edit query' }).click();
+  const choices = page.getByRole('group', { name: 'Match any listed item' });
+  await expect(choices.getByLabel('Tennis Court', { exact: true })).toBeChecked();
+  await expect(choices.getByLabel('Pickleball Court')).toBeChecked();
+  await page.getByRole('button', { name: 'Add filter' }).click();
+  const third = page.getByRole('group', { name: 'Filter 3', exact: true });
+  await third.getByRole('combobox', { name: 'Field', exact: true }).selectOption('former_municipality');
+  await third.getByRole('combobox', { name: 'Value', exact: true }).selectOption('Scarborough');
+  await page.getByRole('button', { name: 'Run query' }).click();
+  await expect(countResult).toHaveText(count(localParks.filter(withCourt).length));
+  await choices.getByLabel('Tennis Court', { exact: true }).uncheck();
+  await page.getByRole('button', { name: 'Run query' }).click();
+  await expect(countResult).toHaveText(count(localParks.filter((row) => row.amenities.split(', ').includes('Pickleball Court')).length));
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
 });
 
 test('recovers when the snapshot request fails', async ({ page }) => {

@@ -82,6 +82,7 @@ describe('bounded local plans', () => {
     ['a list beyond the supported limit', { filters: [{ field: 'bucket', op: 'in', value: Array(21).fill('a') }] }],
     ['a mismatched type', { filters: [{ field: 'requests', op: 'eq', value: '25' }] }],
     ['an invalid date', { filters: [{ field: 'day', op: 'gte', value: '2025-02-30' }] }],
+    ['list membership on a scalar', { filters: [{ field: 'category', op: 'has_any', value: ['Roads'] }] }],
     ['an unknown measure', { select: [], metrics: [{ alias: 'result', measureId: 'median' }] }],
     ['a measure alias that shadows a column', { select: [], metrics: [{ alias: 'bucket', measureId: 'bucket_count' }] }],
     ['grouping in a record list', { groupBy: ['category'] }],
@@ -99,6 +100,16 @@ describe('bounded local plans', () => {
     expect(queryResponseSchema.parse({ kind: 'unsupported', reason: 'The snapshot has no operational hours.' }).kind).toBe('unsupported');
     expect(() => compileQuery(real, { kind: 'unsupported', reason: 'Unknown fields' })).toThrow();
   });
+});
+
+it('requires a bounded list of text values for an inclusive amenity filter', () => {
+  const plan = real.examples.find(({ id }) => id === 'either-court')!.plan;
+  for (const value of [[], [false], 'Tennis Court', Array(21).fill('Washroom')]) {
+    expect(() => validatePlan(real, { ...plan, filters: [{ field: 'amenities', op: 'has_any', value }] })).toThrow();
+  }
+  const query = compileQuery(real, plan);
+  expect(query.values).toEqual(['Park', 'Tennis Court', 'Pickleball Court', plan.limit]);
+  expect(query.sql).not.toContain('Tennis Court');
 });
 
 describe('compiled SQL on DuckDB-Wasm', () => {

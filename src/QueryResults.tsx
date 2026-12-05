@@ -110,6 +110,8 @@ function Calculation({ result, manifest }: { result: QueryResult; manifest: Data
       <div className="calculation-body">
         <p>{result.snapshot.grain} Source updated {formatDate(result.snapshot.sourceUpdatedAt)}.</p>
         <a className="source-link" href={result.source.portalUrl}>{manifest.title} <ArrowUpRight size={14} aria-hidden="true" /></a>
+        {manifest.geo?.formerMunicipalities && [...result.plan.filters.map(({ field }) => field), ...result.plan.groupBy, ...result.plan.select].includes('former_municipality') &&
+          <p>Each facility is assigned by its published coordinates. <a className="source-link" href={manifest.geo.formerMunicipalities.portalUrl}>City of Toronto former municipality boundaries</a></p>}
         <p>Snapshot collected {formatDate(result.snapshot.fetchedAt)} · SHA-256 <code>{result.snapshot.sha256.slice(0, 12)}</code> · {formatCount(Math.round(result.elapsedMs))} ms elapsed</p>
         <h3>Executed SQL</h3>
         <pre tabIndex={0}><code>{result.sql}</code></pre>

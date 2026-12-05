@@ -1,11 +1,13 @@
-import { ArrowRight, ArrowUpRight, ChartNoAxesColumn, ChevronDown, Database, Hash, Layers3, ListFilter, LockKeyhole, Search, SlidersHorizontal } from 'lucide-react';
+import { ArrowRight, ArrowUpRight, ChartNoAxesColumn, ChevronDown, Database, Hash, ListFilter, LockKeyhole, Search, SlidersHorizontal } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { HowAndWhy } from './HowAndWhy';
 import { LocalAiPanel } from './LocalAiPanel';
 import { QueryBuilder } from './QueryBuilder';
 import { QueryResults, formatCount, formatDate, type QueryState } from './QueryResults';
 import { createCatalogue } from './core/catalogue';
 import { attribution, licenceUrl, manifestSchema, type DatasetManifest } from './core/manifest';
 import type { QueryPlan } from './core/query-schema';
+import brandMark from './favicon.png';
 import { useLocalAi, type LocalAi } from './local-ai/use-local-ai';
 
 type ManifestState = { status: 'loading' | 'error' } | { status: 'ready'; manifests: DatasetManifest[] };
@@ -25,6 +27,7 @@ function DatasetDetails({ manifest }: { manifest: DatasetManifest }) {
         <summary>Coverage and limitations <ChevronDown size={15} aria-hidden="true" /></summary>
         <ul>{manifest.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
         <a className="source-link" href={source.resourceUrl}>Original CSV <ArrowUpRight size={15} aria-hidden="true" /></a>
+        {manifest.geo?.formerMunicipalities && <a className="source-link" href={manifest.geo.formerMunicipalities.portalUrl}>Former municipality boundaries <ArrowUpRight size={15} aria-hidden="true" /></a>}
         <a className="licence" href={source.licenceUrl}>{source.attribution}</a>
       </details>
     </div>
@@ -120,48 +123,51 @@ function DatasetWorkspace({ manifest, ai }: { manifest: DatasetManifest; ai: Loc
   }
 
   return (
-    <main id="main-content" className="main-column" tabIndex={-1}>
+    <>
       <section className="intro" aria-labelledby="intro-title">
-        <h1 id="intro-title">Ask Toronto’s <span>open data.</span></h1>
-        <p>Explore Toronto’s public datasets with example questions or build a query of your own.</p>
-        <div className="intro-actions">
-          <div className="privacy-note"><LockKeyhole size={15} aria-hidden="true" /> Queries run in your browser</div>
-          <a className="mobile-datasets source-link" href="#dataset-heading">Find datasets <ArrowRight size={14} aria-hidden="true" /></a>
+        <div className="intro-copy">
+          <div className="privacy-note"><LockKeyhole size={15} aria-hidden="true" /> AI without datacenters</div>
+          <h1 id="intro-title">Ask AI about <span>Toronto’s open data.</span></h1>
+          <p>Explore Toronto’s parks and recreation data. Your device runs the model and keeps your questions local.</p>
+          <a className="mobile-datasets" href="#dataset-heading">Find datasets <ArrowRight size={15} aria-hidden="true" /></a>
         </div>
         <LocalAiPanel ai={ai} onAsk={ask} />
       </section>
-      <section className="examples" aria-labelledby="examples-heading">
-        <h2 id="examples-heading">Try an example</h2>
-        <div className="example-grid">
-          {manifest.examples.map(({ id, question, plan }) => {
-            const Icon = plan.groupBy.length ? ChartNoAxesColumn : plan.metrics.length ? Hash : ListFilter;
-            return (
-              <button key={id} type="button" className="example" aria-pressed={request.exampleId === id} onClick={() => {
-                runQuery({ exampleId: id, plan });
-                setEditor(({ revision }) => ({ plan, revision: revision + 1 }));
-              }}>
-                <Icon size={18} aria-hidden="true" className="example-icon" />
-                <span>{question}</span>
-                <ArrowRight size={16} className="example-arrow" aria-hidden="true" />
-              </button>
-            );
-          })}
-        </div>
-      </section>
-      <details className="query-builder" ref={builder}>
-        <summary>
-          <SlidersHorizontal size={18} aria-hidden="true" />
-          <span>Build a query</span>
-          <ChevronDown size={17} aria-hidden="true" className="summary-arrow" />
-        </summary>
-        <QueryBuilder key={editor.revision} manifest={manifest} initial={editor.plan} onRun={(plan) => runQuery({ plan })} />
-      </details>
-      <QueryResults state={query} manifest={manifest}
-        origin={request.aiQuestion ? 'AI-generated query' : request.exampleId ? 'Example query' : 'Manual query'}
-        question={request.aiQuestion ?? manifest.examples.find(({ id }) => id === request.exampleId)?.question}
-        onCancel={() => runQuery({ ...request, cancelled: true })}
-        onRetry={() => runQuery({ ...request, cancelled: false })} onEdit={() => edit(request.plan)} />
-    </main>
+      <div className="main-column">
+        <HowAndWhy />
+        <section className="examples" aria-labelledby="examples-heading">
+          <h2 id="examples-heading">Try an example</h2>
+          <div className="example-grid">
+            {manifest.examples.map(({ id, question, plan }) => {
+              const Icon = plan.groupBy.length ? ChartNoAxesColumn : plan.metrics.length ? Hash : ListFilter;
+              return (
+                <button key={id} type="button" className="example" aria-pressed={request.exampleId === id} onClick={() => {
+                  runQuery({ exampleId: id, plan });
+                  setEditor(({ revision }) => ({ plan, revision: revision + 1 }));
+                }}>
+                  <span className="example-icon"><Icon size={19} aria-hidden="true" /></span>
+                  <span>{question}</span>
+                  <ArrowRight size={16} className="example-arrow" aria-hidden="true" />
+                </button>
+              );
+            })}
+          </div>
+        </section>
+        <details className="query-builder" ref={builder}>
+          <summary>
+            <SlidersHorizontal size={18} aria-hidden="true" />
+            <span>Build a query</span>
+            <ChevronDown size={17} aria-hidden="true" className="summary-arrow" />
+          </summary>
+          <QueryBuilder key={editor.revision} manifest={manifest} initial={editor.plan} onRun={(plan) => runQuery({ plan })} />
+        </details>
+        <QueryResults state={query} manifest={manifest}
+          origin={request.aiQuestion ? 'AI-generated query' : request.exampleId ? 'Example query' : 'Manual query'}
+          question={request.aiQuestion ?? manifest.examples.find(({ id }) => id === request.exampleId)?.question}
+          onCancel={() => runQuery({ ...request, cancelled: true })}
+          onRetry={() => runQuery({ ...request, cancelled: false })} onEdit={() => edit(request.plan)} />
+      </div>
+    </>
   );
 }
 
@@ -169,10 +175,10 @@ function Workspace({ manifests, ai }: { manifests: DatasetManifest[]; ai: LocalA
   const [activeId, setActiveId] = useState(manifests[0].id);
   const manifest = manifests.find(({ id }) => id === activeId)!;
   return (
-    <div className="workspace shell">
+    <main id="main-content" className="workspace shell" tabIndex={-1}>
       <DatasetWorkspace key={manifest.id} manifest={manifest} ai={ai} />
       <DatasetPanel manifests={manifests} activeId={activeId} onSelect={setActiveId} />
-    </div>
+    </main>
   );
 }
 
@@ -209,7 +215,7 @@ export function App() {
       <header className="site-header">
         <div className="header-content shell">
           <a className="brand" href="/" aria-label="OpenData Local home">
-            <span className="brand-icon"><Layers3 size={21} strokeWidth={2.2} aria-hidden="true" /></span>
+            <img className="brand-icon" src={brandMark} alt="" width={38} height={38} />
             <span>OpenData Local</span>
           </a>
           <div className="header-actions">
@@ -226,7 +232,7 @@ export function App() {
 
       {state.status === 'ready' ? <Workspace manifests={state.manifests} ai={ai} /> : (
         <main className="shell startup" id="main-content" tabIndex={-1}>
-          <h1>Ask Toronto’s open data.</h1>
+          <h1>Ask AI about Toronto’s open data.</h1>
           {state.status === 'loading' ? <p role="status">Loading the Toronto dataset…</p> : (
             <>
               <p role="alert">The dataset information could not be loaded.</p>
@@ -238,6 +244,7 @@ export function App() {
 
       <footer className="site-footer shell">
         <a href={licenceUrl}>{attribution}</a>
+        <a href="https://github.com/rohanramnarain/TorontoProject">Source code on GitHub</a>
       </footer>
     </>
   );

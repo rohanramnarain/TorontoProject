@@ -28,7 +28,7 @@ export function ResultMap({ points, boundary, resultCount }: { points: MapPoint[
           const label = document.createElement('span');
           label.textContent = point.label;
           leaflet.circleMarker(positions[index], {
-            radius: 5, color: '#fff', weight: 1.5, fillColor: '#0e634c', fillOpacity: 0.92,
+            radius: 5, color: '#fff', weight: 1.5, fillColor: '#0F649C', fillOpacity: 0.92,
           }).bindTooltip(label).addTo(markers);
         }
         setStatus('ready');
@@ -41,7 +41,7 @@ export function ResultMap({ points, boundary, resultCount }: { points: MapPoint[
           const geography: FeatureCollection<MultiPolygon> = JSON.parse(new TextDecoder().decode(bytes));
           leaflet.geoJSON(geography, {
             interactive: false,
-            style: { color: '#77968b', weight: 1, fillColor: '#e3eee5', fillOpacity: 0.85 },
+            style: { color: '#547c94', weight: 1, fillColor: '#dceff1', fillOpacity: 0.85 },
           }).addTo(map).bringToBack();
         } catch {
           if (!controller.signal.aborted) setStatus('points-only');

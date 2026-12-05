@@ -19,21 +19,22 @@
     "attribution": "Contains information licensed under the Open Government Licence – Toronto."
   },
   "snapshot": {
-    "assetPath": "/data/toronto-parks-27ff9c428873.csv",
+    "assetPath": "/data/toronto-parks-8c0a4ad2784d.csv",
     "format": "csv",
-    "sha256": "27ff9c4288730c4638d94a6f9afe2dcfac82da995d8601b1927f12e4269ea6b5",
+    "sha256": "8c0a4ad2784dd435452a5ec5dba7d4550eafdf0ec177e10b13a5a4196244202c",
     "sourceSha256": "bda093c39f481d59e122c06e4796bb04b7a76d712da218a6d4f4ecc31ba3b9ac",
     "sourceBytes": 532520,
-    "fetchedAt": "2026-12-05T17:06:34.690Z",
+    "fetchedAt": "2026-12-05T22:10:40.212Z",
     "sourceUpdatedAt": "2026-12-01",
     "sourceRowCount": 1805,
     "rowCount": 1805,
-    "bytes": 218013,
+    "bytes": 241448,
     "grain": "One published facility asset record per unique ASSET_ID.",
     "transformations": [
       "Kept every resource record. Selected ASSET_ID, ASSET_NAME, TYPE, ADDRESS, AMENITIES and geometry.",
       "Renamed columns, trimmed surrounding whitespace and represented blank addresses and absent amenity lists as null.",
-      "Normalized the comma-separated amenity lists. Extracted latitude and longitude from each WGS 84 MultiPoint with one coordinate pair."
+      "Normalized the comma-separated amenity lists. Extracted latitude and longitude from each WGS 84 MultiPoint with one coordinate pair.",
+      "Assigned each facility point strictly inside one official former-municipality polygon to that area. TORONTO in the historical layer is displayed as Old Toronto."
     ]
   },
   "primaryKey": "asset_id",
@@ -125,6 +126,25 @@
       "type": "number",
       "description": "WGS 84 longitude in decimal degrees.",
       "units": "°"
+    },
+    {
+      "name": "former_municipality",
+      "label": "Former municipality",
+      "type": "string",
+      "description": "Former Toronto municipality containing the published facility point.",
+      "nullable": true,
+      "groupable": true,
+      "aliases": [
+        "borough"
+      ],
+      "values": [
+        "East York",
+        "Etobicoke",
+        "North York",
+        "Old Toronto",
+        "Scarborough",
+        "York"
+      ]
     }
   ],
   "defaultColumns": [
@@ -153,8 +173,16 @@
       "resourceUrl": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/fc443770-ef0a-4025-9c2c-2cb558bfab00/resource/0719053b-28b7-48ea-b863-068823a93aaa/download/neighbourhoods-4326.geojson",
       "resourceId": "0719053b-28b7-48ea-b863-068823a93aaa",
       "sourceUpdatedAt": "2026-11-24",
-      "fetchedAt": "2026-12-05T17:06:34.811Z",
+      "fetchedAt": "2026-12-05T22:10:40.157Z",
       "label": "Neighbourhoods"
+    },
+    "formerMunicipalities": {
+      "portalUrl": "https://open.toronto.ca/dataset/former-municipality-boundaries/",
+      "resourceUrl": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/833937f6-e190-49a2-9835-80137cf88c41/resource/4eadc3a3-bafa-44cf-a43f-f99a7fa98eb4/download/former-municipality-boundaries-data-4326.geojson",
+      "resourceId": "4eadc3a3-bafa-44cf-a43f-f99a7fa98eb4",
+      "sha256": "ac994d183911a5b4f6f7d3e185c5beebcc4c5da40f09e9df5b2631bad0b28101",
+      "sourceUpdatedAt": "2026-11-24",
+      "unmatchedCount": 1
     }
   },
   "examples": [
@@ -244,11 +272,77 @@
         "limit": 20,
         "visualization": "table"
       }
+    },
+    {
+      "id": "scarborough-parks",
+      "question": "How many parks are in Scarborough?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "former_municipality",
+            "op": "eq",
+            "value": "Scarborough"
+          }
+        ],
+        "groupBy": [],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [],
+        "limit": 20,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "either-court",
+      "question": "How many parks list a tennis court or a pickleball court?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "amenities",
+            "op": "has_any",
+            "value": [
+              "Tennis Court",
+              "Pickleball Court"
+            ]
+          }
+        ],
+        "groupBy": [],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [],
+        "limit": 20,
+        "visualization": "table"
+      }
     }
   ],
   "limitations": [
     "This citywide inventory is a snapshot. Check the City’s site for current hours and operating status.",
     "Amenities come from the City’s selected list. A blank amenity field gives no information about amenities at that facility.",
-    "Counts describe facility asset records. Multiple assets can share a site or address."
+    "Counts describe facility asset records. Multiple assets can share a site or address.",
+    "Former municipalities use the City’s historical boundaries and each facility’s published point. Unassigned records (1) count toward citywide totals only when no municipality is selected."
   ]
 }

@@ -1,5 +1,5 @@
 import { useState, type FormEvent } from 'react';
-import { ArrowRight, ChevronDown, Cpu } from 'lucide-react';
+import { ArrowRight, ChevronDown, Cpu, Sparkles } from 'lucide-react';
 import type { QueryResponse } from './core/query-schema';
 import { localModel, maxQuestionLength } from './local-ai/model';
 import type { LocalAi } from './local-ai/use-local-ai';
@@ -32,6 +32,10 @@ export function LocalAiPanel({ ai, onAsk }: {
 
   return (
     <section className="local-ai" aria-label="Local AI">
+      <div className="ai-panel-heading">
+        <span className="ai-panel-icon"><Sparkles size={20} aria-hidden="true" /></span>
+        <h2>Local AI</h2>
+      </div>
       {(state.phase === 'off' || state.phase === 'error') && (
         <>
           {state.phase === 'error' && <p className="ai-feedback" role="alert">{state.message}</p>}
@@ -40,7 +44,7 @@ export function LocalAiPanel({ ai, onAsk }: {
             <button type="button" className="primary-button" aria-describedby="ai-download-note" onClick={() => void ai.enable()}>
               <Cpu size={17} aria-hidden="true" /> {state.phase === 'error' ? 'Retry local AI' : 'Enable local AI'}
             </button>
-            <span id="ai-download-note">First use downloads {localModel.downloadSize}. Questions stay on this device.</span>
+            <span id="ai-download-note">First use downloads {localModel.downloadSize}.</span>
           </div>
         </>
       )}
@@ -82,7 +86,7 @@ export function LocalAiPanel({ ai, onAsk }: {
       {state.phase !== 'loading' && state.phase !== 'clearing' && state.phase !== 'unavailable' && (
         <details className="ai-details">
           <summary>Model and storage <ChevronDown size={15} aria-hidden="true" /></summary>
-          <p>{localModel.label} uses {localModel.memory} of estimated GPU memory. Model files come from Hugging Face and GitHub and may be reused from browser storage.</p>
+          <p>{localModel.label} runs inference without datacenters. WebLLM estimates {localModel.memory} of GPU memory. Your browser can reuse model files downloaded from Hugging Face and GitHub.</p>
           <div className="ai-cache-actions">
             <a className="source-link" href={localModel.licence}>Model licence</a>
             {state.phase === 'ready' && (

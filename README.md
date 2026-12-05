@@ -12,7 +12,7 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. The default result groups facility asset records by type. Search for a dataset by name, field, or amenity in the sidebar. Open **Build a query** to filter and sort individual records or count matching records, with optional grouping by facility type. **Edit query** opens the current example or manual result in the builder.
+Open the URL printed by Vite. The default result groups facility asset records by type. Search for a dataset by name, field, or amenity in the sidebar. Open **Build a query** to filter and sort individual records or count them by facility type or former municipality. For an inclusive amenity search, select **Listed amenities**, choose **Includes any of** and check the items. A facility listing several selected items counts once. **Edit query** opens the current result in the builder.
 
 The calculation panel shows the executed SQL, its bound values, the query plan and the snapshot used. A result can return up to 200 rows. The summary gives the total before the limit, and the CSV contains the returned rows. CSV exports prefix spreadsheet formula-like text with an apostrophe and preserve numeric cells.
 
@@ -36,7 +36,9 @@ npm run data:inspect
 npm run data:refresh
 ```
 
-`data:verify` checks the facility CSV and map geometry against the manifest, including schema, record counts, coordinate envelope, file sizes and SHA-256. `data:inspect` and `data:refresh` retrieve the official CKAN metadata, CSV and boundary GeoJSON. Refresh validates both sources before publishing the versioned assets and switching the manifest. Builds use the local snapshots.
+`data:verify` checks the facility CSV and map geometry against the manifest, including schema, record counts, coordinate envelope, file sizes and SHA-256. `data:refresh` retrieves and validates the official CKAN facility CSV, neighbourhood map and former-municipality polygons before switching the manifest. Builds use the local snapshots.
+
+During refresh, each facility’s published point is tested against the full-resolution boundaries of Toronto’s six former municipalities. A unique interior match supplies the municipality. One point in this snapshot, Thackeray Park, has no match and remains in citywide totals. **Old Toronto** selects the pre-amalgamation municipality. **Toronto** on its own covers the whole city. [City of Toronto former municipality boundaries](https://open.toronto.ca/dataset/former-municipality-boundaries/)
 
 Normalization keeps asset IDs, names, types, addresses and amenities and extracts WGS 84 latitude and longitude from the City’s single-point geometries. It trims text fields and stores absent amenity lists and blank addresses as null. The map layer retains all 158 neighbourhood geometries, removes feature properties and rounds coordinates to five decimal places. The manifest records the sources, checksums, retrieval dates and facility transformations.
 

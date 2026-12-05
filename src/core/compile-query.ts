@@ -47,6 +47,10 @@ export function compileQuery(manifest: DatasetManifest, input: unknown) {
       values.push(...filter.value);
       return `${identifier} IN (${filter.value.map(() => parameter).join(', ')})`;
     }
+    if (filter.op === 'has_any') {
+      values.push(...filter.value);
+      return `list_has_any(string_split(lower(${identifier}), ', '), [${filter.value.map(() => `lower(${parameter})`).join(', ')}])`;
+    }
     values.push(filter.value);
     switch (filter.op) {
       case 'eq': return `${identifier} = ${parameter}`;

@@ -4,12 +4,12 @@ import { queryPlanSchema, type FilterOperator, type QueryLiteral, type QueryPlan
 
 export const operatorLabels: Record<FilterOperator, string> = {
   eq: 'Equals', neq: 'Does not equal', in: 'Is one of', contains: 'Contains text',
-  has_item: 'Includes item', gte: 'At least', lte: 'At most',
+  has_item: 'Includes item', has_any: 'Includes any of', gte: 'At least', lte: 'At most',
   is_null: 'Is blank', is_not_null: 'Is filled',
 };
 
 export function filterOperators(column: Column): FilterOperator[] {
-  if (column.isList) return ['has_item', 'is_null', 'is_not_null'];
+  if (column.isList) return ['has_item', 'has_any', 'is_null', 'is_not_null'];
   const operators: FilterOperator[] = ['eq', 'neq', 'in'];
   if (column.type === 'string') operators.push('contains');
   if (column.type === 'number' || column.type === 'integer' || column.type === 'date') operators.push('gte', 'lte');

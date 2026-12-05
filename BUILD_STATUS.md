@@ -1,5 +1,59 @@
 # OpenData Local build status
 
+## Former municipalities and either/or amenities
+
+December 5, 2026. The Firebase preview supports questions, example buttons and manual filters for Toronto’s six former municipalities. **Includes any of** counts each facility once when it lists one or more selected amenities. Users can combine this with a former municipality or use separate amenity filters to require both courts. The preview expires December 12. Production currently serves the earlier accuracy release. [Try the preview](https://opendata-local-toronto--parks-by-area-abzcn4ef.web.app)
+
+| Question | Verified park asset records |
+| --- | ---: |
+| How many parks are in Scarborough? | 291 |
+| How many Toronto parks list tennis or pickleball courts? | 186 |
+| How many Toronto parks list both courts? | 84 |
+| How many Scarborough parks list either court? | 25 |
+
+The refresh preserves each original field in all 1,805 facility records. It adds a former municipality from the published point and the City’s full-resolution historical polygons. An independent GEOS point-in-polygon calculation agreed on all 1,805 assignments. Thackeray Park’s point falls outside the six polygons and remains in citywide totals. The neighbourhood map layer is unchanged. [City facility inventory](https://open.toronto.ca/dataset/parks-and-recreation-facilities/) · [Former municipality boundaries](https://open.toronto.ca/dataset/former-municipality-boundaries/)
+
+The production build, 53 unit tests and 11 standard browser tests passed. On the hosted preview at a 360-pixel width, Chrome opened the either-court example, retained both selected items in the manual builder, added Scarborough, and recalculated after removing one court.
+
+On the hosted preview, Chrome downloaded the model after opt-in and passed **all 20 real WebGPU question checks**. The alphabetical Scarborough list began with Adams Park, Adanac Park and Agincourt Park. North York returned 392 park records and the whole city returned 1,519. A distance question received an explanation. The three requests recorded while answering were same-origin GETs with no query string or body.
+
+## Responsive redesign preview
+
+December 5, 2026. The redesign introduces the **Ask AI about Toronto’s open data** headline, the requested five-stop turquoise-to-deep-blue palette, and a phone layout that stacks the AI panel and query controls. Firebase preview version `db25962abd7d0b5d` puts **AI without datacenters** in the hero and explains device-local inference in **How and Why**, **Model and storage**, and the page description. The preview includes the shared header icon and favicon. It expires December 12 at 4:39 p.m. ET. [Redesign preview](https://opendata-local-toronto--opendata-ui-9slsa4-n6z3zkzf.web.app)
+
+- The build, 32 unit tests and 10 standard Playwright tests passed. Hosted Chrome checks passed at 320, 390, 580, 768, 821, 1,024 and 1,440 pixels without page-level horizontal overflow.
+- Chrome verified that **How and Why** opens and closes by keyboard, renders the architecture in order at phone and desktop widths, and starts no model download. The header and favicon load the same new PNG from Firebase.
+- At 320 and 390 pixels, the manual builder found 147 park records listing both a playground and a washroom. The result and CSV matched direct calculations from the Toronto snapshot. The example map and the jump to the dataset panel also worked.
+- With real WebGPU in desktop Chrome at a 390-pixel viewport, the preview loaded the model after opt-in. The question “How many parks have both a playground and a washroom?” returned the same 147 records with three matching filters. No prompt-bearing or off-site requests occurred while answering.
+- A feasibility check using the existing facility coordinates and 158 City boundary polygons placed 1,804 of the 1,805 records in a single neighbourhood polygon. One record fell outside the polygons. Named neighbourhood filters would need the boundary names retained during ingestion.
+
+## Firebase Hosting production
+
+December 5, 2026. Accuracy fix `71e17580c5657d26` was verified on Firebase preview and promoted to production at 4:56 p.m. ET with owner approval. Real WebGPU in Chrome passed all 20 checks on both the preview and production. Twelve data answers matched direct calculations from the verified Toronto CSV. Eight ambiguous or unsupported questions received a clarification or an explanation. Network instrumentation found no question-bearing or off-site requests during inference. The build, 41 unit tests and 10 standard browser tests passed. [Live OpenData Local](https://opendata-local-toronto.web.app)
+
+The earlier live release returned all 1,519 park records for a question restricted to Scarborough. It also returned the 84 records listing both tennis and pickleball courts when asked for either, which matched 186 records in the CSV. The updated planner checks for unavailable geographic filters and unsupported alternatives or exclusions in amenity filters before running SQL.
+
+The previous redesign release `db25962abd7d0b5d` brought the **AI without datacenters** copy, expandable **How and Why** diagram, and new shared header icon and favicon to production. The layout passed checks from 320 to 1,440 pixels. At 320 and 390 pixels the live manual builder returned 147 Toronto park records listing both a playground and a washroom. The CSV matched, and the example map worked.
+
+Production version `9183eb582ccaa68b` added **Source code on GitHub** to the footer. Chrome verified the live link at desktop and mobile widths and opened the public repository. The build, 32 unit tests and 10 standard browser tests passed. [GitHub repository](https://github.com/rohanramnarain/TorontoProject)
+
+That release also passed the 12-case WebGPU accuracy suite. All eight data questions matched direct calculations from the verified Toronto CSV. The app asked for clarification on one ambiguous question and declined three unsupported requests. It made one same-origin GET with no body or query string while answering.
+
+The initial production release promoted verified preview version `3a2bc78e69e5ee61` in `opendata-local-toronto`.
+
+- **Manual query.** Chrome returned 104 park records listing a pickleball court. The CSV export contained the same count. The executed SQL, bound values and City data source were available without enabling AI.
+- **First-time AI model download.** A fresh on-disk Chrome 158 profile on the Apple M4 downloaded 986,621,708 bytes after opt-in and was ready in 47.0 seconds. The model returned the same 104 park records in 8.5 seconds with no network requests while answering. Temporary Chrome sessions hit a browser storage quota while caching model weights.
+- **Without WebGPU.** With WebGPU disabled, the live app displayed the default example after load and reload and opened the manual builder. All requests stayed on the live site.
+- **Hosted assets.** The production CSV matched the verified snapshot checksum. The homepage, manifest, both data files, both workers and DuckDB Wasm returned the expected MIME and cache headers. A missing asset returned HTTP 404.
+
+## Firebase Hosting preview
+
+December 5, 2026. Firebase Hosting deployed the static build to preview channel `opendata-check-2vk03c` in project `opendata-local-toronto`. The preview expires December 12 at 2:25 p.m. ET. [OpenData Local preview](https://opendata-local-toronto--opendata-check-2vk03c-ksm4pp0h.web.app)
+
+- **Manual query.** Chrome returned 104 park records listing a pickleball court on the preview, matching an independent calculation from the Toronto CSV. The result exposed the executed SQL, bound values and City data source. The browser made no external requests before opting in to AI.
+- **First-time AI model download.** A fresh Chrome 158 profile on the Apple M4 started with an empty model cache. After selecting **Enable local AI**, the progress indicator appeared and the model was ready in 47.5 seconds after transferring 986,621,730 bytes. The downloaded files were cached in the browser. The question “Give me the number of city park entries with a pickleball court” returned 104 in 9.0 seconds. Chrome made no network requests while answering.
+- **Hosted assets.** The hosted CSV matched the verified snapshot checksum. The manifest and homepage revalidate, the CSV, map, workers and Wasm have the expected MIME and immutable cache headers, and a missing asset returned HTTP 404.
+
 ## Phase C · Opt-in local AI
 
 December 5, 2026. Phase C passed. **Enable local AI** starts the pinned Qwen3 1.7B model in a dedicated WebLLM worker. It shows setup progress, supports cancellation and retry, and offers model unload and cache removal. Examples and manual queries work before consent and when WebGPU is unavailable.
@@ -27,7 +81,7 @@ The cold model setup transferred 986,618,902 bytes and took 51.3 seconds. The fi
 | `PLAYWRIGHT_CHANNEL=chrome npm run test:ai` | Passed the 12-case real GPU evaluation, manual cross-check, privacy checks, worker refresh and cache removal. |
 | Firebase Hosting emulator | A local demo project served the model worker as JavaScript with immutable caching, returned a 404 for a missing worker, and rendered desktop and mobile views before any worker download. |
 
-Hardware and timing observations cover the tested Chrome and Apple M4 configuration. Deployment and public-site verification remain owner-authorized release work.
+Hardware and timing observations cover the tested Chrome and Apple M4 configuration.
 
 ## Phase B · Manual query workspace
 
@@ -52,8 +106,6 @@ December 5, 2026. Phase B passed. The workspace now offers dataset search, a man
 One final emulator run timed out waiting for the first result. A fresh emulator run of the same build passed, with successful responses for the app, worker, Wasm and both data assets. Cold-load performance on the live Firebase CDN remains unverified.
 
 The current Toronto resource supports exact facility record counts and grouping by facility type. The broader query engine supports declared numeric measures, and test-only data verifies that a pre-aggregated request total uses a sum over bucket records. Results show the full match count and return up to 200 rows. CSV, charts and maps use the returned rows. The neighbourhood layer loads when the map is opened.
-
-Firebase Hosting was verified locally. Project selection and live deployment await the owner’s authorization.
 
 ## Phase A · Toronto data and browser queries
 
@@ -82,13 +134,16 @@ The first browser run found a quoted facility name that DuckDB’s default escap
 
 - `firebase.json` targets `dist/` and `public/404.html` provides the missing-page response. The root and manifest revalidate, and versioned assets use immutable caching.
 - `firebase emulators:exec --only hosting --project demo-opendata-local` passed a local smoke script. It confirmed MIME and cache headers for the app, manifest, CSV, worker and Wasm, returned 404s for missing binary and data assets, and rendered the default result in desktop and mobile Chrome.
-- The README contains the owner’s deployment command. A project ID, live-site verification and deployment await the owner’s authorization.
+- The README contains the owner’s production deployment command.
 
 ## Remaining phases
 
 The project’s code licence is MIT. The Toronto datasets and the model use their respective licences. [Project licence](LICENSE)
 
-| Phase | Next deliverable |
-| --- | --- |
-| D | Assess a second Toronto dataset, improve accessibility coverage and document adding another city. |
-| E | Complete release verification and documentation, and prepare the owner’s demo and submission materials. |
+| Phase | Status | Remaining deliverables |
+| --- | --- | --- |
+| A–C | Complete | The Toronto snapshot, manual query engine and real local inference passed their gates. |
+| D | Partial | Separate reusable CKAN configuration from Toronto’s ingestion logic and document how to add another city. The plan permits a single working tabular dataset. |
+| E | Partial | Consolidate release documentation and third-party notices, prepare `docs/submission.md`, and package real demo captures. The public MVP deployment and smoke tests have passed. |
+
+The City published December 4, 2026 as the regular award deadline. Acceptance of a late submission remains unverified. [City of Toronto award announcement](https://open.toronto.ca/toronto-open-data-awards-2026-call-for-submissions/)

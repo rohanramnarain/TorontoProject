@@ -80,3 +80,81 @@ it('asks for the missing referent before any query can execute', async () => {
   await expect(planQuestion(manifest, 'What is the average inspection score?', complete)).resolves.toMatchObject({ kind: 'unsupported' });
   expect(complete).not.toHaveBeenCalled();
 });
+
+it('preserves an explicit group ranking even if the model drafts a record list', async () => {
+  const complete = vi.fn<Complete>().mockResolvedValue('{"kind":"query","mode":"records","filters":[]}');
+  await expect(planQuestion(manifest, 'Which facility type has the most entries?', complete)).resolves.toMatchObject({
+    kind: 'query', select: [], groupBy: ['facility_type'], limit: 1,
+    sort: [{ field: 'metric_result', direction: 'desc' }],
+  });
+});
+
+it.each([
+  ['Count parks by neighbourhood.', 'Neighbourhood, ward and distance'],
+  ['How many parks are in Markham?', 'Neighbourhood, ward and distance'],
+  ['Which parks are near Scarborough?', 'Neighbourhood, ward and distance'],
+  ['Which Scarborough parks are in ward 22?', 'Neighbourhood, ward and distance'],
+  ['How many parks have a playground but no listed washroom?', 'Available filters match listed items'],
+])('keeps unsupported constraints from becoming a different query for %s', async (question, reason) => {
+  const complete = vi.fn<Complete>();
+  await expect(planQuestion(manifest, question, complete)).resolves.toMatchObject({
+    kind: 'unsupported', reason: expect.stringContaining(reason),
+  });
+  expect(complete).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['List parks in scarborough with a washroom.', 'Scarborough', 'Washroom'],
+  ['List North York parks with a playground.', 'North York', 'Playground'],
+  ['Which parks in East York list a tennis court?', 'East York', 'Tennis Court'],
+  ['Which parks in Old Toronto have a beach?', 'Old Toronto', 'Beach'],
+])('preserves explicitly named filters if the model omits them for %s', async (question, place, amenity) => {
+  const complete = vi.fn<Complete>().mockResolvedValue('{"kind":"query","mode":"records","filters":[]}');
+  await expect(planQuestion(manifest, question, complete)).resolves.toMatchObject({
+    kind: 'query', filters: [
+      { field: 'facility_type', op: 'eq', value: 'Park' },
+      { field: 'former_municipality', op: 'eq', value: place },
+      { field: 'amenities', op: 'has_item', value: amenity },
+    ],
+  });
+});
+
+it.each([
+  'How many parks in Scarborough have either tennis or pickleball courts?',
+  'Count Scarborough parks listing a tennis court or a pickleball court.',
+])('retains inclusive OR, the named place and the facility type for %s', async (question) => {
+  const complete = vi.fn<Complete>().mockResolvedValue(JSON.stringify({
+    kind: 'query', mode: 'summary', filters: [
+      { field: 'amenities', op: 'has_item', value: 'Tennis Court' },
+      { field: 'amenities', op: 'has_item', value: 'Pickleball Court' },
+    ],
+  }));
+  await expect(planQuestion(manifest, question, complete)).resolves.toMatchObject({
+    kind: 'query', filters: [
+      { field: 'facility_type', op: 'eq', value: 'Park' },
+      { field: 'former_municipality', op: 'eq', value: 'Scarborough' },
+      { field: 'amenities', op: 'has_any', value: ['Tennis Court', 'Pickleball Court'] },
+    ],
+  });
+});
+
+it.each([
+  'How many parks list a tennis court or an ice cream stand?',
+  'How many parks have a tennis or pickleball court but not both?',
+  'Which parks have a washroom and a tennis court or a playground?',
+])('clarifies unrecognized or ambiguous amenity alternatives in %s', async (question) => {
+  const complete = vi.fn<Complete>();
+  await expect(planQuestion(manifest, question, complete)).resolves.toMatchObject({ kind: 'clarification' });
+  expect(complete).not.toHaveBeenCalled();
+});
+
+it.each([
+  'Of all the parks in this inventory, how many have both a playground and a washroom?',
+  'Count the parks in Toronto.',
+  'List the parks in alphabetical order.',
+  'List facilities with outdoor ping pong or table tennis.',
+])('keeps supported inventory wording available for %s', async (question) => {
+  const complete = vi.fn<Complete>().mockResolvedValue('{"kind":"query","mode":"summary","filters":[]}');
+  await expect(planQuestion(manifest, question, complete)).resolves.toMatchObject({ kind: 'query' });
+  expect(complete).toHaveBeenCalledOnce();
+});

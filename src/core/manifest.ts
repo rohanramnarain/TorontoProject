@@ -74,6 +74,10 @@ export const manifestSchema = z.strictObject({
   measures: z.array(measure).min(1).max(20),
   geo: z.strictObject({
     latColumn: identifier, lonColumn: identifier, labelColumn: identifier, boundary: boundarySchema.optional(),
+    formerMunicipalities: z.strictObject({
+      portalUrl: httpsUrl, resourceUrl: httpsUrl, resourceId: z.uuid(), sha256: hash,
+      sourceUpdatedAt: z.iso.date(), unmatchedCount: z.int().nonnegative(),
+    }).optional(),
   }).optional(),
   examples: z.array(z.strictObject({
     id: slug,

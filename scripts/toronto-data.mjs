@@ -1,4 +1,5 @@
 import { parse } from 'csv-parse/sync';
+import pointInPolygon from 'point-in-polygon-hao';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -13,6 +14,10 @@ const packageSlug = 'parks-and-recreation-facilities';
 const resourceId = '61691590-4c3f-42d3-94c5-443ad3856f64';
 const boundarySlug = 'neighbourhoods';
 const boundaryResourceId = '0719053b-28b7-48ea-b863-068823a93aaa';
+const municipalitySlug = 'former-municipality-boundaries';
+const municipalityResourceId = '4eadc3a3-bafa-44cf-a43f-f99a7fa98eb4';
+const municipalities = new Map(['Scarborough', 'East York', 'Etobicoke', 'North York', 'York', 'Old Toronto']
+  .map((name) => [name === 'Old Toronto' ? 'TORONTO' : name.toUpperCase(), name]));
 const datasetId = 'toronto-parks';
 const sourceHeaders = ['_id', 'LOCATIONID', 'ASSET_ID', 'ASSET_NAME', 'TYPE', 'AMENITIES', 'ADDRESS', 'PHONE', 'URL', 'geometry'];
 const facilityTypes = new Set(['Park', 'Community Centre', 'Civic Centre']);
@@ -24,6 +29,8 @@ const columns = [
   { name: 'amenities', label: 'Listed amenities', type: 'string', nullable: true, isList: true, description: 'Selected amenities listed by the City, separated by comma and space.', aliases: ['features', 'equipment'] },
   { name: 'latitude', label: 'Latitude', type: 'number', description: 'WGS 84 latitude in decimal degrees.', units: '°' },
   { name: 'longitude', label: 'Longitude', type: 'number', description: 'WGS 84 longitude in decimal degrees.', units: '°' },
+  { name: 'former_municipality', label: 'Former municipality', type: 'string', nullable: true, groupable: true,
+    description: 'Former Toronto municipality containing the published facility point.', aliases: ['borough'] },
 ];
 
 const measures = [{ id: 'record_count', operation: 'count', label: 'Facility records', description: 'Count the published facility asset records.' }];
@@ -54,6 +61,20 @@ const examples = [
         { field: 'amenities', op: 'has_item', value: 'Dog Off-Leash Area' },
       ],
     },
+  },
+  {
+    id: 'scarborough-parks', question: 'How many parks are in Scarborough?',
+    plan: { ...basePlan, metrics: [recordCount], filters: [
+      { field: 'facility_type', op: 'eq', value: 'Park' },
+      { field: 'former_municipality', op: 'eq', value: 'Scarborough' },
+    ] },
+  },
+  {
+    id: 'either-court', question: 'How many parks list a tennis court or a pickleball court?',
+    plan: { ...basePlan, metrics: [recordCount], filters: [
+      { field: 'facility_type', op: 'eq', value: 'Park' },
+      { field: 'amenities', op: 'has_any', value: ['Tennis Court', 'Pickleball Court'] },
+    ] },
   },
 ];
 
@@ -143,6 +164,40 @@ async function readBoundary() {
   });
   verifyBoundary(boundary, bytes);
   return { boundary, boundaryBytes: bytes };
+}
+
+async function readMunicipalities() {
+  const pkg = await readPackage(municipalitySlug);
+  const resource = pkg.resources.find(({ id }) => id === municipalityResourceId);
+  if (resource?.format !== 'GeoJSON' || !resource.name.includes('4326') || !resource.last_modified) {
+    throw new Error('The former-municipality GeoJSON could not be verified.');
+  }
+  const bytes = await downloadResource(resource, 5_000_000);
+  const raw = JSON.parse(bytes);
+  if (raw.type !== 'FeatureCollection' || raw.crs?.properties?.name !== 'urn:ogc:def:crs:OGC:1.3:CRS84') {
+    throw new Error('Unexpected former-municipality coordinate system.');
+  }
+  const areas = raw.features.map(({ properties, geometry }) => {
+    const name = municipalities.get(properties.AREA_NAME);
+    if (!name || geometry?.type !== 'MultiPolygon' || !geometry.coordinates.length ||
+        !geometry.coordinates.every((polygon) => polygon.length && polygon.every((ring) =>
+          ring.length >= 4 && ring.every(pointInToronto) && String(ring[0]) === String(ring.at(-1))))) {
+      throw new Error('Unexpected former-municipality feature.');
+    }
+    return { name, polygons: geometry.coordinates };
+  });
+  if (areas.length !== municipalities.size || new Set(areas.map(({ name }) => name)).size !== municipalities.size) {
+    throw new Error('Expected the six distinct former municipalities.');
+  }
+  return {
+    areas, source: { portalUrl: `https://open.toronto.ca/dataset/${pkg.name}/`,
+      resourceId: resource.id, resourceUrl: resource.url, sourceUpdatedAt: resource.last_modified.slice(0, 10), sha256: sha256(bytes) },
+  };
+}
+
+function municipalityFor(point, areas) {
+  const matches = areas.filter(({ polygons }) => polygons.some((polygon) => pointInPolygon(point, polygon) === true));
+  return matches.length === 1 ? matches[0].name : null;
 }
 
 function pointInToronto(point) {
@@ -235,6 +290,11 @@ function verifySnapshot(manifest, bytes) {
   }
   const rows = readCsv(bytes, manifest.columns.map(({ name }) => name));
   validateRows(rows);
+  const geography = manifest.geo?.formerMunicipalities;
+  if (geography && (rows.filter((row) => !row.former_municipality).length !== geography.unmatchedCount ||
+      rows.some((row) => row.former_municipality && ![...municipalities.values()].includes(row.former_municipality)))) {
+    throw new Error('Former-municipality assignments disagree with the manifest.');
+  }
   if (rows.length !== snapshot.rowCount || rows.length !== snapshot.sourceRowCount) {
     throw new Error('The CSV row count does not match its manifest and source row count.');
   }
@@ -243,10 +303,13 @@ function verifySnapshot(manifest, bytes) {
 }
 
 async function refresh() {
-  const [{ pkg, resource, records, bytes: raw, fetchedAt }, { boundary, boundaryBytes }] = await Promise.all([
-    readSource(), readBoundary(),
+  const [{ pkg, resource, records, bytes: raw, fetchedAt }, { boundary, boundaryBytes }, geography] = await Promise.all([
+    readSource(), readBoundary(), readMunicipalities(),
   ]);
-  const rows = records.map(normalize);
+  const rows = records.map(normalize).map((row) => ({
+    ...row, former_municipality: municipalityFor([row.longitude, row.latitude], geography.areas),
+  }));
+  const unmatchedCount = rows.filter((row) => !row.former_municipality).length;
   const headers = columns.map(({ name }) => name);
   const lines = rows.map((row) => headers.map((name) => csvCell(row[name])).join(','));
   const bytes = Buffer.from([headers.join(','), ...lines, ''].join('\n'));
@@ -276,22 +339,26 @@ async function refresh() {
         'Kept every resource record. Selected ASSET_ID, ASSET_NAME, TYPE, ADDRESS, AMENITIES and geometry.',
         'Renamed columns, trimmed surrounding whitespace and represented blank addresses and absent amenity lists as null.',
         'Normalized the comma-separated amenity lists. Extracted latitude and longitude from each WGS 84 MultiPoint with one coordinate pair.',
+        'Assigned each facility point strictly inside one official former-municipality polygon to that area. TORONTO in the historical layer is displayed as Old Toronto.',
       ],
     },
     primaryKey: 'asset_id',
     columns: columns.map((column) => {
       if (column.name === 'facility_type') return { ...column, values: [...new Set(rows.map((row) => row.facility_type))].sort() };
+      if (column.name === 'former_municipality') return { ...column, values: [...municipalities.values()].sort() };
       if (column.isList) return { ...column, values: [...new Set(rows.flatMap((row) => row.amenities?.split(', ') ?? []))].sort() };
       return column;
     }),
     defaultColumns: ['asset_name', 'facility_type', 'address'],
     measures,
-    geo: { latColumn: 'latitude', lonColumn: 'longitude', labelColumn: 'asset_name', boundary },
+    geo: { latColumn: 'latitude', lonColumn: 'longitude', labelColumn: 'asset_name', boundary,
+      formerMunicipalities: { ...geography.source, unmatchedCount } },
     examples,
     limitations: [
       'This citywide inventory is a snapshot. Check the City’s site for current hours and operating status.',
       'Amenities come from the City’s selected list. A blank amenity field gives no information about amenities at that facility.',
       'Counts describe facility asset records. Multiple assets can share a site or address.',
+      `Former municipalities use the City’s historical boundaries and each facility’s published point. Unassigned records (${unmatchedCount}) count toward citywide totals only when no municipality is selected.`,
     ],
   });
   verifySnapshot(manifest, bytes);

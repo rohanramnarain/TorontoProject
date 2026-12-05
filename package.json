@@ -37,6 +37,7 @@
     "@types/react-dom": "19.2.7",
     "@vitejs/plugin-react": "5.2.0",
     "csv-parse": "7.0.3",
+    "point-in-polygon-hao": "1.2.4",
     "typescript": "5.9.3",
     "vite": "7.3.8",
     "vitest": "4.1.12"

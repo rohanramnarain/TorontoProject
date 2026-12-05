@@ -12,6 +12,7 @@ const field = { field: identifier };
 const filter = z.union([
   z.strictObject({ ...field, op: z.enum(['is_null', 'is_not_null']) }),
   z.strictObject({ ...field, op: z.literal('in'), value: z.array(literal).min(1).max(maxListValues) }),
+  z.strictObject({ ...field, op: z.literal('has_any'), value: z.array(z.string().min(1).max(maxFilterLength)).min(1).max(maxListValues) }),
   z.strictObject({
     ...field, op: z.enum(['eq', 'neq', 'contains', 'has_item', 'gte', 'lte']), value: literal,
   }),
