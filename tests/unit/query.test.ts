@@ -1,0 +1,178 @@
+import { readFileSync } from 'node:fs';
+import { createRequire } from 'node:module';
+import * as duckdb from '@duckdb/duckdb-wasm/blocking';
+import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { createCatalogue } from '../../src/core/catalogue';
+import { compileQuery, resultFields, tableName } from '../../src/core/compile-query';
+import { resultCsv } from '../../src/core/export-csv';
+import { manifestSchema } from '../../src/core/manifest';
+import { queryResponseSchema, type QueryPlan } from '../../src/core/query-schema';
+import { validatePlan } from '../../src/core/validate-plan';
+
+const real = manifestSchema.parse(JSON.parse(readFileSync(new URL('../../public/data/manifest.json', import.meta.url), 'utf8')));
+const base: QueryPlan = {
+  kind: 'query', datasetId: 'test-requests', select: ['bucket'], filters: [], groupBy: [], metrics: [],
+  sort: [], limit: 20, visualization: 'table',
+};
+// These records represent pre-aggregated buckets. Each can cover more than one request.
+const fixture = manifestSchema.parse({
+  ...real, id: base.datasetId, recordLabel: 'bucket records',
+  primaryKey: 'bucket', defaultColumns: ['bucket'],
+  columns: [
+    { name: 'bucket', label: 'Bucket', type: 'string', description: 'Fixture key' },
+    { name: 'category', label: 'Category', type: 'string', nullable: true, groupable: true, description: 'Fixture group' },
+    { name: 'day', label: 'Day', type: 'date', description: 'Fixture date' },
+    { name: 'requests', label: 'Request count', type: 'integer', nullable: true, description: 'Requests in each bucket' },
+    { name: 'score', label: 'Score', type: 'number', nullable: true, units: 'points', description: 'Fixture score' },
+    { name: 'active', label: 'Active', type: 'boolean', description: 'Fixture flag' },
+    { name: 'detail', label: 'Detail', type: 'string', description: 'Fixture text' },
+  ],
+  measures: [
+    { id: 'bucket_count', label: 'Bucket records', description: 'Count buckets', operation: 'count' },
+    { id: 'request_count', label: 'Requests', description: 'Sum over buckets', operation: 'sum', field: 'requests' },
+    { id: 'mean_score', label: 'Mean score', description: 'Mean of scores', operation: 'avg', field: 'score' },
+    { id: 'min_score', label: 'Minimum score', description: 'Minimum of scores', operation: 'min', field: 'score' },
+    { id: 'max_score', label: 'Maximum score', description: 'Maximum of scores', operation: 'max', field: 'score' },
+  ],
+  geo: undefined,
+  examples: [{ id: 'fixtures', question: 'List fixture buckets', plan: base }],
+});
+
+let connection: duckdb.DuckDBConnection;
+beforeAll(async () => {
+  const resolve = createRequire(import.meta.url).resolve;
+  const eh = {
+    mainModule: resolve('@duckdb/duckdb-wasm/dist/duckdb-eh.wasm'),
+    mainWorker: resolve('@duckdb/duckdb-wasm/dist/duckdb-node-eh.worker.cjs'),
+  };
+  const db = await duckdb.createDuckDB({ mvp: eh, eh }, new duckdb.VoidLogger(), duckdb.NODE_RUNTIME);
+  await db.instantiate();
+  db.open({ maximumThreads: 1, query: { castBigIntToDouble: false } });
+  connection = db.connect();
+  connection.query(`
+    CREATE TABLE ${tableName} (bucket VARCHAR, category VARCHAR, day DATE, requests BIGINT, score DOUBLE, active BOOLEAN, detail VARCHAR);
+    INSERT INTO ${tableName} VALUES
+      ('a', 'Waste', '2025-01-01', 25, 2.5, true,  'A 100% label (it''s literal)'),
+      ('b', 'Roads', '2025-01-02',  8, NULL, false, 'A different label'),
+      ('c', 'Roads', '2025-01-10', NULL, 7.5, true, 'No request count'),
+      ('d', NULL,    '2025-02-01',  3, -3.5, true,  'No category'),
+      ('e', 'Precision', '2025-02-02', 9007199254740993, 0, false, 'An exact integer');
+  `);
+});
+afterAll(() => connection?.close());
+
+function run(override: Partial<QueryPlan>) {
+  const compiled = compileQuery(fixture, { ...base, ...override });
+  const statement = connection.prepare(compiled.sql);
+  try {
+    return statement.query(...compiled.values).toArray().map((row) => row.toJSON());
+  } finally {
+    statement.close();
+  }
+}
+
+describe('bounded local plans', () => {
+  it.each([
+    ['a different dataset', { datasetId: 'other-city' }],
+    ['an unknown field', { select: ['unpublished_field'] }],
+    ['an internal field', { select: ['__latitude'] }],
+    ['an unsupported operator', { filters: [{ field: 'bucket', op: 'pattern', value: 'a' }] }],
+    ['a filter with extra fields', { filters: [{ field: 'bucket', op: 'eq', value: 'a', extra: true }] }],
+    ['a null filter with a value', { filters: [{ field: 'category', op: 'is_null', value: 'a' }] }],
+    ['a list beyond the supported limit', { filters: [{ field: 'bucket', op: 'in', value: Array(21).fill('a') }] }],
+    ['a mismatched type', { filters: [{ field: 'requests', op: 'eq', value: '25' }] }],
+    ['an invalid date', { filters: [{ field: 'day', op: 'gte', value: '2025-02-30' }] }],
+    ['an unknown measure', { select: [], metrics: [{ alias: 'result', measureId: 'median' }] }],
+    ['a measure alias that shadows a column', { select: [], metrics: [{ alias: 'bucket', measureId: 'bucket_count' }] }],
+    ['grouping in a record list', { groupBy: ['category'] }],
+    ['a sort field absent from the result', { sort: [{ field: 'category', direction: 'asc' }] }],
+    ['a map for a non-geographic dataset', { visualization: 'map' }],
+    ['an excessive limit', { limit: 201 }],
+    ['raw SQL as an extra field', { sql: 'SELECT 1' }],
+  ])('rejects %s', (_, override) => {
+    expect(() => validatePlan(fixture, { ...base, ...override })).toThrow();
+  });
+
+  it('validates the curated plans and handles non-query responses without SQL', () => {
+    for (const { plan } of real.examples) expect(validatePlan(real, plan)).toEqual(plan);
+    expect(queryResponseSchema.parse({ kind: 'clarification', message: 'Which facility type?' }).kind).toBe('clarification');
+    expect(queryResponseSchema.parse({ kind: 'unsupported', reason: 'The snapshot has no operational hours.' }).kind).toBe('unsupported');
+    expect(() => compileQuery(real, { kind: 'unsupported', reason: 'Unknown fields' })).toThrow();
+  });
+});
+
+describe('compiled SQL on DuckDB-Wasm', () => {
+  it('treats punctuation and apostrophes as literal text and never embeds it into the SQL', () => {
+    const text = "100% label (it's literal)";
+    const filters: QueryPlan['filters'] = [{ field: 'detail', op: 'contains', value: text }];
+    const compiled = compileQuery(fixture, { ...base, filters });
+    expect(compiled.values).toEqual([text, 20]);
+    expect(compiled.sql).not.toContain(text);
+    expect(run({ filters })).toMatchObject([{ bucket: 'a' }]);
+  });
+
+  it('applies AND, list, range, dates, booleans and a stable preview limit', () => {
+    const rows = run({
+      select: ['bucket', 'day', 'active'],
+      filters: [
+        { field: 'day', op: 'gte', value: '2025-01-02' },
+        { field: 'day', op: 'lte', value: '2025-02-01' },
+        { field: 'bucket', op: 'in', value: ['b', 'c', 'd'] },
+        { field: 'active', op: 'eq', value: true },
+      ],
+      sort: [{ field: 'day', direction: 'desc' }], limit: 1,
+    });
+    expect(rows).toEqual([{ bucket: 'd', day: '2025-02-01', active: true, [resultFields.total]: 2n }]);
+  });
+
+  it('keeps null out of comparisons and supports explicit null filters', () => {
+    expect(run({ filters: [{ field: 'category', op: 'neq', value: 'Roads' }] }).map(({ bucket }) => bucket)).toEqual(['a', 'e']);
+    expect(run({ filters: [{ field: 'category', op: 'is_null' }] }).map(({ bucket }) => bucket)).toEqual(['d']);
+    expect(run({ filters: [{ field: 'requests', op: 'is_not_null' }, { field: 'requests', op: 'gte', value: 20 }] })
+      .map(({ bucket }) => bucket)).toEqual(['a', 'e']);
+  });
+
+  it('separates counts of aggregate rows from totals, including groups omitted by the limit', () => {
+    const rows = run({
+      select: [], groupBy: ['category'],
+      metrics: [{ alias: 'buckets', measureId: 'bucket_count' }, { alias: 'total', measureId: 'request_count' }],
+      filters: [{ field: 'day', op: 'lte', value: '2025-02-01' }],
+      sort: [{ field: 'total', direction: 'desc' }], limit: 2,
+    });
+    expect(rows).toEqual([
+      { category: 'Waste', buckets: 1n, total: 25n, [resultFields.total]: 3n, [resultFields.matched]: 4n },
+      { category: 'Roads', buckets: 2n, total: 8n, [resultFields.total]: 3n, [resultFields.matched]: 4n },
+    ]);
+  });
+
+  it('keeps integers exact beyond safe JavaScript numbers and returns null for empty numeric measures', () => {
+    const metrics = [{ alias: 'total', measureId: 'request_count' }, { alias: 'buckets', measureId: 'bucket_count' }];
+    expect(run({ select: [], metrics, filters: [{ field: 'bucket', op: 'eq', value: 'e' }] }))
+      .toMatchObject([{ total: 9007199254740993n, buckets: 1n }]);
+    expect(run({ select: [], metrics, filters: [{ field: 'bucket', op: 'eq', value: 'absent' }] }))
+      .toMatchObject([{ total: null, buckets: 0n, [resultFields.matched]: 0n }]);
+  });
+
+  it('skips null scores for mean, minimum and maximum', () => {
+    const metrics = [
+      { alias: 'mean', measureId: 'mean_score' }, { alias: 'minimum', measureId: 'min_score' },
+      { alias: 'maximum', measureId: 'max_score' },
+    ];
+    expect(run({ select: [], metrics, filters: [{ field: 'day', op: 'lte', value: '2025-02-01' }] }))
+      .toMatchObject([{ mean: (2.5 + 7.5 - 3.5) / 3, minimum: -3.5, maximum: 7.5 }]);
+  });
+});
+
+it('finds datasets by title, field aliases and verified amenity names', () => {
+  const catalogue = createCatalogue([real]);
+  for (const search of ['', 'parks', 'equipm', 'dog off-leash']) expect(catalogue.search(search)).toEqual([real]);
+  expect(catalogue.search('garbage collection')).toEqual([]);
+});
+
+it('quotes exported text and neutralizes spreadsheet formula prefixes while preserving true numbers', () => {
+  const csv = resultCsv({
+    columns: [{ name: 'label', label: 'Name', type: 'string' }, { name: 'amount', label: 'Amount', type: 'integer' }],
+    rows: [['A "quote", and a comma', -3], ['  =A1', 9007199254740993n], ['\tText', null], ['-10', -10]],
+  });
+  expect(csv).toBe(`"Name","Amount"\r\n"A ""quote"", and a comma",-3\r\n"'  =A1",9007199254740993\r\n"'\tText",\r\n"'-10",-10\r\n`);
+});

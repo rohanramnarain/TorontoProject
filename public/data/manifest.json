@@ -1,0 +1,254 @@
+{
+  "id": "toronto-parks",
+  "title": "Parks and Recreation Facilities",
+  "description": "Toronto’s published inventory of parks, community centres, civic centres and selected amenities.",
+  "jurisdiction": "Toronto",
+  "tags": [
+    "parks",
+    "recreation",
+    "community centres",
+    "amenities"
+  ],
+  "recordLabel": "facility records",
+  "source": {
+    "portalUrl": "https://open.toronto.ca/dataset/parks-and-recreation-facilities/",
+    "packageId": "cbea3a67-9168-4c6d-8186-16ac1a795b5b",
+    "resourceId": "61691590-4c3f-42d3-94c5-443ad3856f64",
+    "resourceUrl": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/cbea3a67-9168-4c6d-8186-16ac1a795b5b/resource/61691590-4c3f-42d3-94c5-443ad3856f64/download/parks-and-recreation-facilities-4326.csv",
+    "licenceUrl": "https://open.toronto.ca/open-data-licence/",
+    "attribution": "Contains information licensed under the Open Government Licence – Toronto."
+  },
+  "snapshot": {
+    "assetPath": "/data/toronto-parks-27ff9c428873.csv",
+    "format": "csv",
+    "sha256": "27ff9c4288730c4638d94a6f9afe2dcfac82da995d8601b1927f12e4269ea6b5",
+    "sourceSha256": "bda093c39f481d59e122c06e4796bb04b7a76d712da218a6d4f4ecc31ba3b9ac",
+    "sourceBytes": 532520,
+    "fetchedAt": "2026-12-05T17:06:34.690Z",
+    "sourceUpdatedAt": "2026-12-01",
+    "sourceRowCount": 1805,
+    "rowCount": 1805,
+    "bytes": 218013,
+    "grain": "One published facility asset record per unique ASSET_ID.",
+    "transformations": [
+      "Kept every resource record. Selected ASSET_ID, ASSET_NAME, TYPE, ADDRESS, AMENITIES and geometry.",
+      "Renamed columns, trimmed surrounding whitespace and represented blank addresses and absent amenity lists as null.",
+      "Normalized the comma-separated amenity lists. Extracted latitude and longitude from each WGS 84 MultiPoint with one coordinate pair."
+    ]
+  },
+  "primaryKey": "asset_id",
+  "columns": [
+    {
+      "name": "asset_id",
+      "label": "Asset ID",
+      "type": "string",
+      "description": "Unique ASSET_ID in the City inventory."
+    },
+    {
+      "name": "asset_name",
+      "label": "Facility name",
+      "type": "string",
+      "description": "Name supplied by the City.",
+      "aliases": [
+        "park name",
+        "centre name"
+      ]
+    },
+    {
+      "name": "facility_type",
+      "label": "Facility type",
+      "type": "string",
+      "description": "Type supplied by the City.",
+      "groupable": true,
+      "values": [
+        "Civic Centre",
+        "Community Centre",
+        "Park"
+      ]
+    },
+    {
+      "name": "address",
+      "label": "Address",
+      "type": "string",
+      "description": "Published facility address.",
+      "nullable": true
+    },
+    {
+      "name": "amenities",
+      "label": "Listed amenities",
+      "type": "string",
+      "description": "Selected amenities listed by the City, separated by comma and space.",
+      "nullable": true,
+      "isList": true,
+      "aliases": [
+        "features",
+        "equipment"
+      ],
+      "values": [
+        "Ball Diamond",
+        "Basketball Court",
+        "Beach",
+        "Bowling Green",
+        "Cricket Pitch Field",
+        "Disc Golf",
+        "Dog Off-Leash Area",
+        "Firepit",
+        "Indoor Bocce Court",
+        "Indoor Parking Lot",
+        "Outdoor Bocce Court",
+        "Outdoor Dry Pad",
+        "Outdoor Fitness Equipment",
+        "Outdoor Parking Lot",
+        "Outdoor Ping Pong/Table Tennis",
+        "Outdoor Track",
+        "Outdoor Volleyball Court",
+        "Pickleball Court",
+        "Picnic Site",
+        "Playground",
+        "Skateboarding",
+        "Sports Field",
+        "Tennis Court",
+        "Washroom",
+        "Wi-Fi"
+      ]
+    },
+    {
+      "name": "latitude",
+      "label": "Latitude",
+      "type": "number",
+      "description": "WGS 84 latitude in decimal degrees.",
+      "units": "°"
+    },
+    {
+      "name": "longitude",
+      "label": "Longitude",
+      "type": "number",
+      "description": "WGS 84 longitude in decimal degrees.",
+      "units": "°"
+    }
+  ],
+  "defaultColumns": [
+    "asset_name",
+    "facility_type",
+    "address"
+  ],
+  "measures": [
+    {
+      "id": "record_count",
+      "label": "Facility records",
+      "description": "Count the published facility asset records.",
+      "operation": "count"
+    }
+  ],
+  "geo": {
+    "latColumn": "latitude",
+    "lonColumn": "longitude",
+    "labelColumn": "asset_name",
+    "boundary": {
+      "assetPath": "/data/toronto-neighbourhoods-442e942c83dc.geojson",
+      "sha256": "442e942c83dc7b09c3a070385c6e6fc26b5a5e083fe1add8e50d304c8ab390c8",
+      "bytes": 982301,
+      "featureCount": 158,
+      "portalUrl": "https://open.toronto.ca/dataset/neighbourhoods/",
+      "resourceUrl": "https://ckan0.cf.opendata.inter.prod-toronto.ca/dataset/fc443770-ef0a-4025-9c2c-2cb558bfab00/resource/0719053b-28b7-48ea-b863-068823a93aaa/download/neighbourhoods-4326.geojson",
+      "resourceId": "0719053b-28b7-48ea-b863-068823a93aaa",
+      "sourceUpdatedAt": "2026-11-24",
+      "fetchedAt": "2026-12-05T17:06:34.811Z",
+      "label": "Neighbourhoods"
+    }
+  },
+  "examples": [
+    {
+      "id": "by-type",
+      "question": "How many facilities are listed by type?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [],
+        "groupBy": [
+          "facility_type"
+        ],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [
+          {
+            "field": "total",
+            "direction": "desc"
+          }
+        ],
+        "limit": 20,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "park-count",
+      "question": "How many parks are listed?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          }
+        ],
+        "groupBy": [],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [],
+        "limit": 20,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "off-leash-parks",
+      "question": "Which parks list a dog off-leash area?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [
+          "asset_name",
+          "address"
+        ],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "amenities",
+            "op": "has_item",
+            "value": "Dog Off-Leash Area"
+          }
+        ],
+        "groupBy": [],
+        "metrics": [],
+        "sort": [
+          {
+            "field": "asset_name",
+            "direction": "asc"
+          }
+        ],
+        "limit": 20,
+        "visualization": "table"
+      }
+    }
+  ],
+  "limitations": [
+    "This citywide inventory is a snapshot. Check the City’s site for current hours and operating status.",
+    "Amenities come from the City’s selected list. A blank amenity field gives no information about amenities at that facility.",
+    "Counts describe facility asset records. Multiple assets can share a site or address."
+  ]
+}
