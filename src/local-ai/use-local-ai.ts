@@ -2,7 +2,6 @@
 
 import { useEffect, useRef, useState } from 'react';
 import type { DatasetManifest } from '../core/manifest';
-import type { QueryResponse } from '../core/query-schema';
 import { callWorker, LocalAiError } from './worker-client';
 
 type Session = { worker: Worker; controller: AbortController; busy: boolean; requests: number };
@@ -80,7 +79,7 @@ export function useLocalAi() {
     }
   }
 
-  async function ask(manifest: DatasetManifest, question: string): Promise<QueryResponse> {
+  async function classify(manifest: DatasetManifest, question: string): Promise<string | null> {
     let active = session.current;
     if (!active || active.busy || state.phase !== 'ready') throw new LocalAiError('inference');
     active.busy = true;
@@ -95,14 +94,14 @@ export function useLocalAi() {
         if (loaded.type !== 'ready') throw new LocalAiError('load');
       }
       active.requests += 1;
-      const result = await callWorker(active.worker, { type: 'ask', manifest, question }, active.controller.signal);
+      const result = await callWorker(active.worker, { type: 'classify', manifest, question }, active.controller.signal);
       active.controller.signal.throwIfAborted();
-      if (result.type !== 'answer') throw new LocalAiError('inference');
-      return result.response;
+      if (result.type !== 'classification') throw new LocalAiError('inference');
+      return result.exampleId;
     } catch (error) {
-      if (session.current === active && !(error instanceof LocalAiError && error.code === 'invalid-plan')) {
+      if (session.current === active) {
         stop();
-        setState({ phase: 'error', message: 'Local AI stopped while preparing the query. Enable it again to retry.' });
+        setState({ phase: 'error', message: 'Local AI stopped while matching the question. Enable it again to retry.' });
       }
       throw error;
     } finally {
@@ -130,7 +129,7 @@ export function useLocalAi() {
     }
   }
 
-  return { state, enable, ask, stop, clearCache };
+  return { state, enable, classify, stop, clearCache };
 }
 
 export type LocalAi = ReturnType<typeof useLocalAi>;

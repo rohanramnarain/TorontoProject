@@ -1,5 +1,11 @@
 # OpenData Local build status
 
+## Question autocomplete and local classification
+
+December 5, 2026. **Ask Toronto** suggests up to five matches from the 19 saved questions as the user types. Clicking, tapping or selecting a suggestion with the keyboard runs its saved query. Supported counts, comparisons and follow-ups still run directly. With local AI enabled, Qwen selects a saved question for other wording or returns no match. The reply shows the matched question and the user’s wording. [Firebase preview](https://opendata-local-toronto--follow-up-questions-6i9s7e9v.web.app)
+
+The build and 94 unit tests passed. The hosted browser suite verified all 19 suggestions against Toronto’s CSV and passed all 40 typed checks with real WebGPU available, including six Qwen matches, direct answers, and requests that needed clarification or had no match. The Scarborough court paraphrase matched the saved question and returned 25 park records. Its follow-up returned the same 25 names. Chrome observed no off-site requests while answering.
+
 ## Simplified Datasets panel
 
 December 5, 2026. The Datasets panel displays the Toronto snapshot, source and coverage directly. The dataset search and its client-side index were removed. The build, 84 unit tests and 17 standard browser tests passed. Two hosted checks confirmed the source links and mobile navigation. [Firebase preview](https://opendata-local-toronto--follow-up-questions-6i9s7e9v.web.app)

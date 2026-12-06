@@ -1,8 +1,9 @@
-import { useLayoutEffect, useRef, type FormEvent, type ReactNode } from 'react';
-import { ArrowUp, ChevronDown, Cpu, Plus, Sparkles } from 'lucide-react';
+import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { ArrowUp, ChevronDown, Cpu, Plus, Search, Sparkles } from 'lucide-react';
 import type { QueryPlan, QueryResponse } from './core/query-schema';
 import type { DatasetManifest } from './core/manifest';
 import { areaComparison } from './core/area-comparison';
+import { suggestQuestions } from './core/question-suggestions';
 import { localModel, maxQuestionLength } from './local-ai/model';
 import type { LocalAi } from './local-ai/use-local-ai';
 import { recordCountQuestion } from './core/record-count';
@@ -12,6 +13,8 @@ function questionKey(text: string) {
   return text.trim().toLowerCase().replace(/[?.!]$/, '').trimEnd().replace(/\s+/g, ' ');
 }
 
+const optionId = (id: string) => `question-option-${id}`;
+
 export function LocalAiPanel({ ai, manifest, question, previousPlan, followUpReady, onChange, onAsk, onExample, onNew, turnId, children }: {
   ai: LocalAi; manifest: DatasetManifest; question: string; onChange: (question: string) => void;
   previousPlan?: QueryPlan; followUpReady: boolean;
@@ -20,14 +23,24 @@ export function LocalAiPanel({ ai, manifest, question, previousPlan, followUpRea
   turnId?: number; children: ReactNode;
 }) {
   const { state } = ai;
-  const box = useRef<HTMLTextAreaElement>(null);
+  const box = useRef<HTMLInputElement>(null);
   const replyTitle = useRef<HTMLHeadingElement>(null);
+  const [suggesting, setSuggesting] = useState(false);
+  const [activeId, setActiveId] = useState<string>();
   const { examples } = manifest;
   const preset = examples.find((example) => questionKey(example.question) === questionKey(question));
   const followUp = preset ? undefined : recordFollowUp(manifest, question, previousPlan);
   const direct = preset ? undefined : followUp ?? areaComparison(manifest, question) ?? recordCountQuestion(manifest, question);
   const asking = state.phase === 'ready' && state.asking;
   const canAsk = Boolean(question.trim()) && !asking && (Boolean(preset || direct) || state.phase === 'ready');
+  const suggestions = suggestQuestions(examples, question);
+  const expanded = suggesting && !asking && suggestions.length > 0;
+  const activeIndex = expanded ? suggestions.findIndex(({ id }) => id === activeId) : -1;
+  const active = suggestions[activeIndex];
+
+  useLayoutEffect(() => {
+    if (active) document.getElementById(optionId(active.id))?.scrollIntoView({ block: 'nearest' });
+  }, [active]);
 
   useLayoutEffect(() => {
     if (turnId !== undefined) replyTitle.current?.focus({ preventScroll: true });
@@ -47,11 +60,45 @@ export function LocalAiPanel({ ai, manifest, question, previousPlan, followUpRea
     }
   }, [turnId, followUpReady]);
 
+  function closeSuggestions() {
+    setSuggesting(false);
+    setActiveId(undefined);
+  }
+
+  function selectQuestion(example: DatasetManifest['examples'][number]) {
+    closeSuggestions();
+    onExample(example);
+  }
+
+  function onQuestionKeyDown(event: KeyboardEvent<HTMLInputElement>) {
+    if (event.nativeEvent.isComposing || event.keyCode === 229) return;
+    if ((event.key === 'ArrowDown' || event.key === 'ArrowUp') && suggestions.length) {
+      event.preventDefault();
+      setSuggesting(true);
+      const step = event.key === 'ArrowDown' ? 1 : -1;
+      const index = activeIndex === -1 ? (step === 1 ? 0 : suggestions.length - 1)
+        : (activeIndex + step + suggestions.length) % suggestions.length;
+      setActiveId(suggestions[index].id);
+    } else if (event.key === 'Escape' && expanded) {
+      event.preventDefault();
+      closeSuggestions();
+    } else if (event.key === 'Enter') {
+      event.preventDefault();
+      if (active) selectQuestion(active);
+      else event.currentTarget.form?.requestSubmit();
+    } else if (['ArrowLeft', 'ArrowRight', 'Home', 'End'].includes(event.key)) {
+      setActiveId(undefined);
+    }
+  }
+
   function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     if (!canAsk) return;
-    if (preset) onExample(preset);
-    else void onAsk(question.trim(), direct, Boolean(followUp));
+    if (preset) selectQuestion(preset);
+    else {
+      closeSuggestions();
+      void onAsk(question.trim(), direct, Boolean(followUp));
+    }
   }
 
   return (
@@ -60,32 +107,35 @@ export function LocalAiPanel({ ai, manifest, question, previousPlan, followUpRea
         <span className="ai-panel-icon"><Sparkles size={20} aria-hidden="true" /></span>
         <h2>Ask Toronto</h2>
       </div>
-      <form className="ai-question" onSubmit={(event) => void submit(event)}>
-        <label htmlFor="suggested-question">Suggested questions</label>
-        <select id="suggested-question" value={preset?.id ?? ''} disabled={asking} aria-describedby="suggested-question-note"
-          onChange={(event) => {
-            const example = examples.find(({ id }) => id === event.target.value);
-            if (example) onExample(example);
-            else {
-              onChange('');
-              box.current?.focus();
-            }
-          }}>
-          <option value="">Choose a question…</option>
-          {examples.map(({ id, question }) => <option key={id} value={id}>{question}</option>)}
-        </select>
-        <span id="suggested-question-note" className="sr-only">Selecting a question runs it immediately.</span>
+      <form className="ai-question" onSubmit={submit}>
         <label className="sr-only" htmlFor="local-ai-question">Ask Toronto</label>
-        <div>
-          <textarea id="local-ai-question" ref={box} rows={2} maxLength={maxQuestionLength} required value={question}
-            disabled={asking} onChange={(event) => onChange(event.target.value)} onKeyDown={(event) => {
-              if (event.key === 'Enter' && !event.shiftKey && !event.nativeEvent.isComposing) {
-                event.preventDefault();
-                event.currentTarget.form?.requestSubmit();
-              }
-            }} placeholder="How many parks in Scarborough list a playground?" />
+        <div className="ai-question-row">
+          <Search className="ai-question-icon" size={18} aria-hidden="true" />
+          <input id="local-ai-question" ref={box} role="combobox" aria-autocomplete="list"
+            aria-expanded={expanded} aria-controls={expanded ? 'question-options' : undefined}
+            aria-activedescendant={active ? optionId(active.id) : undefined}
+            type="text" autoComplete="off" enterKeyHint="search" maxLength={maxQuestionLength} required value={question}
+            disabled={asking} placeholder="Ask about Toronto’s parks"
+            onFocus={() => setSuggesting(true)} onClick={() => setSuggesting(true)} onBlur={closeSuggestions}
+            onChange={(event) => {
+              setSuggesting(true);
+              setActiveId(undefined);
+              onChange(event.target.value);
+            }} onKeyDown={onQuestionKeyDown} />
           <button className="primary-button" type="submit" disabled={!canAsk}>Ask <ArrowUp size={17} aria-hidden="true" /></button>
         </div>
+        {expanded && (
+          <ul id="question-options" className="ai-suggestions" role="listbox" aria-label="Suggested questions"
+            onMouseDown={(event) => event.preventDefault()}>
+            {suggestions.map((example) => (
+              <li key={example.id} id={optionId(example.id)} role="option" aria-selected={example.id === active?.id}
+                onClick={() => selectQuestion(example)}>
+                <Search size={16} aria-hidden="true" />
+                {example.question}
+              </li>
+            ))}
+          </ul>
+        )}
       </form>
       {turnId !== undefined && (
         <section className="chat-reply" aria-labelledby="reply-title">
@@ -108,7 +158,7 @@ export function LocalAiPanel({ ai, manifest, question, previousPlan, followUpRea
             <button type="button" className="primary-button" aria-describedby="ai-download-note" onClick={() => void ai.enable()}>
               <Cpu size={17} aria-hidden="true" /> {state.phase === 'error' ? 'Retry local AI' : 'Enable local AI'}
             </button>
-            <span id="ai-download-note">Counts, comparisons and suggestions run on your device. Enable local AI for other questions. First use downloads {localModel.downloadSize}.</span>
+            <span id="ai-download-note">Enable local AI to match your wording to a saved question. First use downloads {localModel.downloadSize}.</span>
           </div>
         </>
       )}

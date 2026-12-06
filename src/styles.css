@@ -207,27 +207,58 @@ details summary::-webkit-details-marker { display: none; }
 .ai-details > summary { display: inline-flex; align-items: center; gap: 5px; min-height: 28px; list-style: none; cursor: pointer; font-weight: 700; color: var(--accent); }
 .ai-details[open] > summary svg { transform: rotate(180deg); }
 .ai-details p { margin: 6px 0 9px; font-size: inherit; }
-.ai-question { display: grid; gap: 6px; }
-.ai-question select {
-  width: 100%; min-width: 0; min-height: 44px; margin-bottom: 6px; padding: 8px;
-  font: inherit; color: var(--ink); background: var(--white);
-  border: 1px solid var(--control-line); border-radius: var(--control-radius);
-}
-.ai-question label { color: var(--ink); font-size: .9rem; font-weight: 700; }
-.ai-question > div { display: grid; grid-template-columns: minmax(0, 1fr) auto; align-items: end; gap: 9px; }
-.ai-question textarea {
-  min-width: 0;
-  min-height: 62px;
-  padding: 10px 12px;
-  resize: vertical;
+.ai-question {
+  position: relative;
   border: 1px solid var(--control-line);
-  border-radius: var(--control-radius);
+  border-radius: 17px;
   background: var(--white);
+}
+.ai-question:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
+.ai-question-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 5px 5px 13px;
+}
+.ai-question-icon { color: var(--accent); }
+.ai-question input {
+  width: 100%;
+  min-width: 0;
+  min-height: 44px;
+  padding: 8px 0;
+  border: 0;
+  background: transparent;
   color: var(--ink);
   font-size: 1rem;
-  line-height: 1.4;
 }
-.ai-question button { min-width: 76px; }
+.ai-question input:focus-visible { outline: none; }
+.ai-question button { min-width: 62px; min-height: 44px; }
+.ai-suggestions {
+  max-height: min(40dvh, 18rem);
+  overflow: auto;
+  margin: 0;
+  padding: 4px;
+  border-top: 1px solid var(--line);
+  list-style: none;
+}
+.ai-suggestions li {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 44px;
+  padding: 8px 10px;
+  border-radius: 10px;
+  color: var(--ink);
+  font-size: .875rem;
+  line-height: 1.35;
+  cursor: pointer;
+}
+.ai-suggestions li:is(:hover, [aria-selected="true"]) { background: var(--tint); }
+.ai-suggestions svg {
+  flex: none;
+  color: var(--accent);
+}
 
 .examples h2 { margin-bottom: 12px; }
 .comparison-answer { margin: 8px 20px; font-size: 1.1rem; font-weight: 700; color: var(--ink); }
@@ -491,7 +522,6 @@ details summary::-webkit-details-marker { display: none; }
   .privacy-note { margin-bottom: 13px; }
   .local-ai { border-radius: 17px; }
   .ai-details > summary { min-height: 36px; }
-  .ai-question > div { grid-template-columns: minmax(0, 1fr); }
   .example-grid { grid-template-columns: 1fr; gap: 9px; }
   .example { grid-template-columns: auto minmax(0, 1fr) auto; grid-template-rows: auto; min-height: 58px; gap: 11px; }
   .example-icon { grid-column: auto; }
@@ -510,17 +540,6 @@ details summary::-webkit-details-marker { display: none; }
 /* The composer and its live reply share a single reading column. */
 .intro { grid-template-columns: minmax(0, 1fr) minmax(0, 1.23fr); }
 .local-ai { gap: 12px; }
-.ai-question > div {
-  grid-template-columns: minmax(0, 1fr) auto;
-  padding: 5px;
-  border: 1px solid var(--control-line);
-  border-radius: 14px;
-  background: var(--white);
-}
-.ai-question > div:focus-within { outline: 2px solid var(--focus); outline-offset: 2px; }
-.ai-question textarea { width: 100%; min-height: 56px; border: 0; background: transparent; resize: vertical; }
-.ai-question textarea:focus-visible { outline: none; }
-.ai-question button { min-width: 62px; min-height: 42px; }
 .chat-open { grid-template-columns: minmax(0, 1fr); gap: 15px; padding: clamp(16px, 3vw, 36px); }
 .chat-open > * { width: min(100%, 820px); margin-inline: auto; }
 .chat-open .intro-copy { max-width: none; }
@@ -549,8 +568,11 @@ details summary::-webkit-details-marker { display: none; }
 }
 @media (max-width: 580px) {
   .chat-open { padding: 12px; }
-  .chat-open .ai-question select { min-height: 40px; margin-bottom: 2px; }
   .chat-reply .results-heading { padding: 8px 10px; }
   .chat-reply .result-origin { padding: 2px 0; font-size: .72rem; }
   .new-question { min-height: 44px; }
+}
+@media (max-width: 380px) {
+  .ai-question-row { grid-template-columns: minmax(0, 1fr) auto; }
+  .ai-question-icon { display: none; }
 }

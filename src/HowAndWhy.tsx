@@ -1,8 +1,8 @@
 import { ChartNoAxesColumn, ChevronDown, ClipboardCheck, Cpu, Database, Workflow } from 'lucide-react';
 
 const steps = [
-  { title: 'Qwen3', description: 'Runs on your GPU and turns your question and the dataset schema into a JSON query plan.', icon: Cpu },
-  { title: 'Query validation', description: 'Checks the plan against the dataset and compiles SQL with bound values.', icon: ClipboardCheck },
+  { title: 'Qwen3', description: 'Runs on your GPU and matches your wording to a saved question.', icon: Cpu },
+  { title: 'Saved query', description: 'The app checks the saved query against the dataset and compiles SQL with bound values.', icon: ClipboardCheck },
   { title: 'DuckDB-Wasm', description: 'Runs that SQL against Toronto’s published CSV snapshot.', icon: Database },
   { title: 'Results', description: 'Shows the answer alongside the filters, executed SQL, and City data source.', icon: ChartNoAxesColumn },
 ];

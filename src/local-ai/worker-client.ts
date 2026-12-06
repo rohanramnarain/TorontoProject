@@ -12,7 +12,7 @@ export class LocalAiError extends Error {
 export function callWorker(
   worker: Worker, request: WorkerRequest, signal: AbortSignal, onProgress?: (progress: Progress) => void,
 ): Promise<Result> {
-  const stage = request.type === 'load' ? 'load' : request.type === 'ask' ? 'inference' : 'cache';
+  const stage = request.type === 'load' ? 'load' : request.type === 'classify' ? 'inference' : 'cache';
   // A download can take several minutes. Time out an idle operation and let the user retry.
   const idleMs = request.type === 'load' ? 150_000 : 60_000;
   return new Promise((resolve, reject) => {

@@ -14,11 +14,11 @@ npm run dev
 
 Open the URL printed by Vite. The default result groups facility asset records by type. The **Datasets** panel shows the Toronto source, snapshot dates and coverage. Open **Build a query** to filter and sort individual records or count them by facility type or former municipality. For an inclusive amenity search, select **Listed amenities**, choose **Includes any of** and check the items. A facility listing several selected items counts once. **Edit query** opens the current result in the builder.
 
-Choose one of the 19 **Suggested questions** to see its reply immediately. For a typed question in **Ask Toronto**, press **Ask** or Enter. Counts and comparisons run without a model download. Try “How many Scarborough parks list either tennis or pickleball courts?” or “Which has more parks with playgrounds, Scarborough or North York?” Counts cover the whole city or one former municipality. A comparison shows each area’s count and their difference, including zeros and ties.
+Type in **Ask Toronto** to see matches from the 19 saved questions. Select a suggestion or use the arrow keys and Enter to run it immediately. Press **Ask** or Enter on your own wording. Supported counts and comparisons run without a model download. Try “How many Scarborough parks list either tennis or pickleball courts?” or “Which has more parks with playgrounds, Scarborough or North York?” Counts cover the whole city or one former municipality. A comparison shows each area’s count and their difference, including zeros and ties.
 
 After a count, ask “Which ones?” or select **Show names and addresses**. The follow-up lists matching records using the previous answer’s filters. After a list, “What are their addresses?” keeps its order and limit. Follow-ups run without a model download.
 
-Use **Edit query** to change an area or amenity filter. **New question** clears the reply and its context, then returns focus to the question field. Enable local AI for other free-form questions.
+Use **Edit query** to change an area or amenity filter. **New question** clears the reply and its context, then returns focus to the question field. Enable local AI to match other wording to a saved question.
 
 The calculation panel shows the executed SQL, its bound values, the query plan and the snapshot used. A result can return up to 200 rows. The summary gives the total before the limit, and the CSV contains the returned rows. CSV exports prefix spreadsheet formula-like text with an apostrophe and preserve numeric cells.
 
@@ -28,7 +28,7 @@ Charts are available for suitable grouped results. Record lists can be mapped us
 
 Select **Enable local AI** to load Qwen3 1.7B, then use **Ask Toronto**. The first use downloads about 1 GB of model assets. WebLLM estimates 2 GB of GPU memory. The app needs HTTPS or localhost and a WebGPU adapter with `shader-f16` to run this model. Examples and the manual query builder run independently of WebGPU. [WebLLM model catalogue](https://webllm.mlc.ai/models/)
 
-The model runs in its own browser worker. It proposes a structured query plan, and the app validates that plan before DuckDB calculates the result. Try asking for a count of parks with pickleball courts or a list of facilities with washrooms. The calculation panel shows the actual plan, SQL and bound values. For ambiguous questions the model can ask for clarification.
+The model runs in its own browser worker. It returns a saved question ID or indicates that none fits. When it finds a match, the app shows the question it chose alongside your wording and runs the saved query in DuckDB. For example, “Show me the parks where dogs can run off leash” can open the saved off-leash park list. The calculation panel shows the query plan, SQL and bound values.
 
 Questions, filter values and CSV generation stay in the browser. The app serves its scripts, workers, datasets and map assets from the site origin. After consent, the browser downloads the pinned model files from Hugging Face and the compiled model library from GitHub. **Model and storage** offers controls to unload the model or delete its cached files. Cancelling setup or unloading can retain reusable downloads in the browser. [Model licence](https://huggingface.co/Qwen/Qwen3-1.7B/blob/main/LICENSE)
 

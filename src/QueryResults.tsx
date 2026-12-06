@@ -14,6 +14,7 @@ export const formatDate = (value: string) => dateFormatter.format(new Date(value
 export type QueryState =
   | { status: 'loading' | 'error' | 'cancelled' }
   | { status: 'ready'; result: QueryResult };
+export type QueryOrigin = 'Example query' | 'Manual query' | 'Matched question' | 'Area comparison' | 'Record count' | 'Follow-up query';
 
 function formatCell(cell: Cell) {
   if (cell === null) return '—';
@@ -184,9 +185,9 @@ function CompletedQuery({ result, manifest, onEdit, onListMatches }: {
   );
 }
 
-export function QueryResults({ state, manifest, origin, question, followsQuestion, onRetry, onCancel, onEdit, onListMatches, inConversation }: {
-  state: QueryState; manifest: DatasetManifest; origin: 'Example query' | 'Manual query' | 'AI-generated query' | 'Area comparison' | 'Record count' | 'Follow-up query';
-  question?: string; followsQuestion?: string; inConversation: boolean;
+export function QueryResults({ state, manifest, origin, question, followsQuestion, matchedFrom, onRetry, onCancel, onEdit, onListMatches, inConversation }: {
+  state: QueryState; manifest: DatasetManifest; origin: QueryOrigin;
+  question?: string; followsQuestion?: string; matchedFrom?: string; inConversation: boolean;
   onRetry: () => void; onCancel: () => void; onEdit: () => void; onListMatches?: () => void;
 }) {
   return (
@@ -195,6 +196,7 @@ export function QueryResults({ state, manifest, origin, question, followsQuestio
         <div>
           <h2 className={inConversation ? 'sr-only' : undefined} id="results-heading" tabIndex={-1}>Results</h2>
           {question && <p className="result-question">{question}</p>}
+          {matchedFrom && <p className="result-context">You asked “{matchedFrom}”</p>}
           {followsQuestion && <p className="result-context">Based on “{followsQuestion}”</p>}
         </div>
         <span className="result-origin">{origin}</span>

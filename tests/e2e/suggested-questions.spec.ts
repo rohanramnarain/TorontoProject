@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import { parse } from 'csv-parse/sync';
-import { expect, test } from '@playwright/test';
+import { expect, test, type Page } from '@playwright/test';
 import { manifestSchema } from '../../src/core/manifest';
 
 const manifestUrl = new URL('../../public/data/manifest.json', import.meta.url);
@@ -58,26 +58,32 @@ const answers: Record<string, number | { rows: string[][]; matched: number }> = 
   'Compare parks with beaches in Old Toronto and North York.': comparison(['Old Toronto', 'North York'], (r) => has(r, 'Beach')),
 };
 
-test('selecting each suggested question immediately returns the independently calculated CSV answer', async ({ page, baseURL }) => {
+async function chooseSuggestion(page: Page, question: string) {
+  await page.getByRole('combobox', { name: 'Ask Toronto' }).fill(question.slice(0, -3));
+  await page.getByRole('listbox', { name: 'Suggested questions' }).getByRole('option', { name: question, exact: true }).click();
+}
+
+test('clicking each autocomplete suggestion immediately returns the independently calculated CSV answer', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 360, height: 800 });
   await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined }));
   const requests: string[] = [];
   page.context().on('request', (request) => requests.push(request.url()));
   await page.goto('/');
-  const picker = page.getByRole('combobox', { name: 'Suggested questions' });
-  const box = page.getByRole('textbox', { name: 'Ask Toronto' });
+  const box = page.getByRole('combobox', { name: 'Ask Toronto' });
+  const suggestions = page.getByRole('listbox', { name: 'Suggested questions' });
   const ask = page.getByRole('button', { name: 'Ask', exact: true });
   const results = page.getByRole('region', { name: 'Results' });
   const replyTitle = page.getByRole('heading', { name: 'Your answer' });
   await expect(results.getByRole('table')).toBeVisible();
-  const questions = (await picker.getByRole('option').allTextContents()).slice(1);
+  const questions = manifest.examples.map(({ question }) => question);
   expect([...questions].sort()).toEqual(Object.keys(answers).sort());
   for (const question of questions) {
     await test.step(question, async () => {
-      await picker.selectOption({ label: question });
+      await chooseSuggestion(page, question);
       await expect(box).toHaveValue(question);
       await expect(results.locator('.result-question')).toHaveText(question);
       await expect(replyTitle).toBeFocused();
+      await expect(suggestions).toBeHidden();
       await expect(results.getByText('Example query', { exact: true })).toBeVisible();
       const expected = answers[question];
       if (typeof expected === 'number') {
@@ -92,11 +98,11 @@ test('selecting each suggested question immediately returns the independently ca
       }
     });
   }
-  await picker.selectOption({ label: 'How many East York parks list a washroom?' });
+  await chooseSuggestion(page, 'How many East York parks list a washroom?');
   await expect(results.locator('.count-result strong')).toHaveText(format(inArea('East York').filter((r) => has(r, 'Washroom')).length));
   await box.fill('How many East York parks list a playground?');
-  await expect(picker).toHaveValue('');
   await ask.click();
+  await expect(results.locator('.result-question')).toHaveText('How many East York parks list a playground?');
   await expect(results.locator('.count-result strong')).toHaveText(format(inArea('East York').filter((r) => has(r, 'Playground')).length));
   await box.fill('  how MANY   parks are listed  ');
   await expect(ask).toBeEnabled();
@@ -106,13 +112,52 @@ test('selecting each suggested question immediately returns the independently ca
   expect(requests.filter((url) => new URL(url).origin !== baseURL || url.includes('/llm.worker-'))).toEqual([]);
 });
 
+test('filters autocomplete as you type and lets you dismiss or choose it from the keyboard', async ({ page }) => {
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/');
+  const box = page.getByRole('combobox', { name: 'Ask Toronto' });
+  const suggestions = page.getByRole('listbox', { name: 'Suggested questions' });
+  const reply = page.getByRole('region', { name: 'Your answer' });
+  await box.focus();
+  await expect(suggestions).toBeVisible();
+  await expect(box).toHaveAttribute('aria-expanded', 'true');
+
+  await box.pressSequentially('old toronto parks with outdoor ping');
+  const question = 'List the first five Old Toronto parks with outdoor ping pong alphabetically.';
+  const match = suggestions.getByRole('option', { name: question, exact: true });
+  await expect(match).toBeVisible();
+  await expect(suggestions.getByRole('option', { name: 'How many parks are listed?', exact: true })).toHaveCount(0);
+  await expect(reply).toHaveCount(0);
+  await box.press('ArrowDown');
+  await expect(match).toHaveAttribute('aria-selected', 'true');
+  await expect(box).toHaveAttribute('aria-activedescendant', (await match.getAttribute('id'))!);
+  await expect(box).toBeFocused();
+  await box.press('Escape');
+  await expect(box).toHaveAttribute('aria-expanded', 'false');
+  await expect(box).toHaveValue('old toronto parks with outdoor ping');
+  await expect(box).toBeFocused();
+
+  await box.fill('outdoor ping pong');
+  await expect(match).toBeVisible();
+  await page.getByRole('heading', { name: 'Ask Toronto', exact: true }).click();
+  await expect(suggestions).toBeHidden();
+  await box.fill('outdoor ping po');
+  await box.press('ArrowDown');
+  await expect(match).toHaveAttribute('aria-selected', 'true');
+  await box.press('Enter');
+  await expect(reply.locator('.result-question')).toHaveText(question);
+  await expect(reply.getByRole('table').locator('tbody tr')).toHaveCount(5);
+  await expect(suggestions).toBeHidden();
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(375);
+});
+
 test('resolves a typed follow-up to the exact Scarborough park names and addresses on a phone', async ({ page, baseURL }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined }));
   const requests: string[] = [];
   page.context().on('request', (request) => requests.push(request.url()));
   await page.goto('/');
-  const field = page.getByRole('textbox', { name: 'Ask Toronto' });
+  const field = page.getByRole('combobox', { name: 'Ask Toronto' });
   const reply = page.getByRole('region', { name: 'Your answer' });
   const question = 'Count parks in Scarborough with either tennis or pickleball courts.';
   const expected = list(inArea('Scarborough').filter(eitherCourt), 200);
@@ -151,11 +196,10 @@ test('resolves a typed follow-up to the exact Scarborough park names and address
 test('uses the latest answer for the names shortcut and asks for a group after a comparison', async ({ page }) => {
   await page.goto('/');
   const reply = page.getByRole('region', { name: 'Your answer' });
-  const picker = page.getByRole('combobox', { name: 'Suggested questions' });
   const ask = page.getByRole('button', { name: 'Ask', exact: true });
-  await picker.selectOption('scarborough-courts');
+  await chooseSuggestion(page, 'How many Scarborough parks list tennis or pickleball courts?');
   await expect(reply.locator('.count-result strong')).toHaveText(format(inArea('Scarborough').filter(eitherCourt).length));
-  await picker.selectOption('york-basketball');
+  await chooseSuggestion(page, 'How many parks in York list a basketball court?');
   const expected = list(inArea('York').filter((row) => has(row, 'Basketball Court')), 200);
   await expect(reply.locator('.count-result strong')).toHaveText(format(expected.matched));
   await reply.getByRole('button', { name: 'Show names and addresses' }).click();
@@ -166,9 +210,9 @@ test('uses the latest answer for the names shortcut and asks for a group after a
     await expect(rows.nth(index).locator('td')).toHaveText(cells);
   }
 
-  await picker.selectOption('compare-courts');
+  await chooseSuggestion(page, 'Compare parks with tennis or pickleball courts in East York and York.');
   await expect(reply.locator('.comparison-answer')).toBeVisible();
-  const field = page.getByRole('textbox', { name: 'Ask Toronto' });
+  const field = page.getByRole('combobox', { name: 'Ask Toronto' });
   await field.fill('Which ones?');
   await ask.click();
   await expect(reply.getByText('Which group should I list?', { exact: false })).toBeVisible();
@@ -180,7 +224,7 @@ test('retains both areas when editing a comparison with zero matches on a phone'
   await page.addInitScript(() => Object.defineProperty(navigator, 'gpu', { value: undefined }));
   await page.goto('/');
   const results = page.getByRole('region', { name: 'Results' });
-  await page.getByRole('combobox', { name: 'Suggested questions' }).selectOption('compare-beaches');
+  await chooseSuggestion(page, 'Compare parks with beaches in Old Toronto and North York.');
   const beach = (r: Facility) => has(r, 'Beach');
   const oldToronto = inArea('Old Toronto').filter(beach).length;
   await expect(results.locator('.comparison-answer')).toHaveText(`Old Toronto has ${oldToronto} more matching records than North York.`);
@@ -197,7 +241,7 @@ test('retains both areas when editing a comparison with zero matches on a phone'
   await results.getByRole('button', { name: 'Chart' }).click();
   await expect(results.locator('figcaption')).toBeVisible();
   await expect(results.getByRole('button', { name: 'Download CSV' })).toBeEnabled();
-  const box = page.getByRole('textbox', { name: 'Ask Toronto' });
+  const box = page.getByRole('combobox', { name: 'Ask Toronto' });
   const ask = page.getByRole('button', { name: 'Ask', exact: true });
   await box.fill('Which has fewer parks with a beach, York or Old Toronto?');
   await ask.click();
@@ -221,7 +265,7 @@ for (const width of [360, 1280]) {
     await expect(value).toHaveText(format(parks.length));
     await expect(value).toBeInViewport({ ratio: 1 });
     await expect(reply.getByRole('heading', { name: 'Your answer' })).toBeFocused();
-    const box = page.getByRole('textbox', { name: 'Ask Toronto' });
+    const box = page.getByRole('combobox', { name: 'Ask Toronto' });
     await expect(box).toHaveValue('How many parks are listed?');
     await box.fill('Count North York parks with washrooms.');
     await box.press('Enter');

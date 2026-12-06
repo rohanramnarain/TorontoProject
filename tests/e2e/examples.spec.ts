@@ -212,9 +212,7 @@ test('keeps the examples keyboard accessible at a narrow viewport', async ({ pag
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Dataset details' })).toBeFocused();
   await page.keyboard.press('Tab');
-  await expect(page.getByRole('combobox', { name: 'Suggested questions' })).toBeFocused();
-  await page.keyboard.press('Tab');
-  await expect(page.getByRole('textbox', { name: 'Ask Toronto' })).toBeFocused();
+  await expect(page.getByRole('combobox', { name: 'Ask Toronto' })).toBeFocused();
   for (let step = 0; step < 6 && !await second.evaluate((button) => document.activeElement === button); step++) {
     await page.keyboard.press('Tab');
   }

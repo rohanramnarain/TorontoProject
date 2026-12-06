@@ -4,7 +4,7 @@
 import { CreateMLCEngine, type MLCEngine } from '@mlc-ai/web-llm';
 import { localModel } from './model';
 import { appConfig } from './model-config';
-import { InvalidModelPlan, planQuestion } from './plan-question';
+import { classifyQuestion } from './classify-question';
 import type { ErrorCode, WorkerReply, WorkerRequest } from './protocol';
 
 let engine: MLCEngine | undefined;
@@ -52,27 +52,23 @@ async function handle(request: WorkerRequest, port: MessagePort) {
     failure = 'inference';
     if (!engine) throw new Error('The local model is not loaded.');
     const loaded = engine;
-    const response = await planQuestion(request.manifest, request.question, async ({ system, examples, hints }, question, schema, repair) => {
+    const exampleId = await classifyQuestion(request.manifest, request.question, async ({ system, question, schema }) => {
       await loaded.resetChat();
       const completion = await loaded.chat.completions.create({
         messages: [
           { role: 'system', content: system },
-          ...examples.flatMap(({ question, answer }) => [
-            { role: 'user' as const, content: question },
-            { role: 'assistant' as const, content: answer },
-          ]),
-          { role: 'user', content: `Question ${JSON.stringify(question)}\nRecognized terms ${hints}${repair ? `\n${repair}` : ''}` },
+          { role: 'user', content: JSON.stringify(question) },
         ],
-        temperature: 0.1, top_p: 0.9, seed: 42, max_tokens: 272,
+        temperature: 0, seed: 42, max_tokens: 48,
         extra_body: { enable_thinking: false },
         response_format: { type: 'json_object', schema },
       });
       return (completion.choices[0]?.message.content ?? '').replace(/^\s*<think>\s*<\/think>\s*/, '');
     });
-    reply({ type: 'answer', response });
+    reply({ type: 'classification', exampleId });
   } catch (error) {
     if (import.meta.env.DEV && request.type === 'load') console.error('Local AI initialization failed.', error);
-    reply({ type: 'error', code: error instanceof InvalidModelPlan ? 'invalid-plan' : failure });
+    reply({ type: 'error', code: failure });
   } finally {
     port.close();
   }

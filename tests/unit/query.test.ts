@@ -8,7 +8,7 @@ import { resultCsv } from '../../src/core/export-csv';
 import { manifestSchema } from '../../src/core/manifest';
 import { maxRows, queryResponseSchema, type QueryPlan } from '../../src/core/query-schema';
 import { validatePlan } from '../../src/core/validate-plan';
-import { planQuestion } from '../../src/local-ai/plan-question';
+import { areaComparison } from '../../src/core/area-comparison';
 import { recordCountQuestion } from '../../src/core/record-count';
 import { recordFollowUp } from '../../src/core/record-follow-up';
 
@@ -120,7 +120,7 @@ it('requires a bounded list of text values for an inclusive amenity filter', () 
   expect(query.sql).not.toContain('Tennis Court');
 });
 
-it('compares every area pair for every published amenity against the real CSV, including zeros and ties', async () => {
+it('compares every area pair for every published amenity against the real CSV, including zeros and ties', () => {
   const places = real.columns.find(({ name }) => name === 'former_municipality')!.values!;
   const amenities = real.columns.find(({ name }) => name === 'amenities')!.values!;
   const records: { former_municipality: string; amenities: string; facility_type: string }[] = parse(csv, { columns: true });
@@ -129,7 +129,7 @@ it('compares every area pair for every published amenity against the real CSV, i
     for (const [index, first] of places.entries()) {
       for (const second of places.slice(index + 1)) {
         const question = `Compare parks with ${amenity} in ${first} and ${second}.`;
-        const plan = await planQuestion(real, question, async () => { throw new Error(question); });
+        const plan = areaComparison(real, question);
         const query = compileQuery(real, plan);
         const statement = toronto.prepare(query.sql);
         try {

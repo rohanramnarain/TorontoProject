@@ -3,13 +3,12 @@ import { useEffect, useRef, useState } from 'react';
 import { HowAndWhy } from './HowAndWhy';
 import { LocalAiPanel } from './LocalAiPanel';
 import { QueryBuilder } from './QueryBuilder';
-import { QueryResults, formatCount, formatDate, type QueryState } from './QueryResults';
+import { QueryResults, formatCount, formatDate, type QueryOrigin, type QueryState } from './QueryResults';
 import { attribution, licenceUrl, manifestSchema, type DatasetManifest } from './core/manifest';
 import { recordFollowUp } from './core/record-follow-up';
 import type { QueryPlan, QueryResponse } from './core/query-schema';
 import brandMark from './favicon.png';
 import { useLocalAi, type LocalAi } from './local-ai/use-local-ai';
-import { LocalAiError } from './local-ai/worker-client';
 
 type ManifestState = { status: 'loading' | 'error' } | { status: 'ready'; manifest: DatasetManifest };
 
@@ -44,7 +43,7 @@ function DatasetPanel({ manifest }: { manifest: DatasetManifest }) {
 
 type Request = {
   plan: QueryPlan; exampleId?: string; question?: string; followsQuestion?: string;
-  origin?: 'AI-generated query' | 'Area comparison' | 'Record count' | 'Follow-up query'; cancelled?: boolean;
+  origin?: QueryOrigin; matchedFrom?: string; cancelled?: boolean;
 };
 type Turn = { id: number; question: string; stage: 'planning' | 'result' | 'message'; title?: string; message?: string };
 
@@ -92,8 +91,8 @@ function DatasetWorkspace({ manifest, ai }: { manifest: DatasetManifest; ai: Loc
     setRequest(next);
   }
 
-  function runExample({ id, plan }: DatasetManifest['examples'][number]) {
-    runQuery({ exampleId: id, plan });
+  function runExample({ id, plan }: DatasetManifest['examples'][number], matchedFrom?: string) {
+    runQuery({ exampleId: id, plan, matchedFrom, origin: matchedFrom ? 'Matched question' : 'Example query' });
     setEditor(({ revision }) => ({ plan, revision: revision + 1 }));
   }
 
@@ -101,22 +100,28 @@ function DatasetWorkspace({ manifest, ai }: { manifest: DatasetManifest; ai: Loc
     const revision = ++action.current;
     setTurn({ id: revision, question, stage: 'planning' });
     try {
-      const response = direct ?? await ai.ask(manifest, question);
-      if (revision !== action.current) return;
-      if (response.kind === 'query') {
+      if (!direct) {
+        const exampleId = await ai.classify(manifest, question);
+        if (revision !== action.current) return;
+        const example = manifest.examples.find(({ id }) => id === exampleId);
+        if (example) runExample(example, question);
+        else setTurn({
+          id: revision, question, stage: 'message', title: 'No matching saved question.',
+          message: 'Try different wording, choose a suggested question, or use the query builder.',
+        });
+      } else if (direct.kind === 'query') {
         const followsQuestion = followsPrevious ? request.followsQuestion ?? resultQuestion ?? 'Manual query' : undefined;
-        const origin = followsQuestion ? 'Follow-up query'
-          : direct ? (response.compareValues ? 'Area comparison' : 'Record count') : 'AI-generated query';
-        setRequest({ plan: response, question, origin, followsQuestion });
+        const origin = followsQuestion ? 'Follow-up query' : direct.compareValues ? 'Area comparison' : 'Record count';
+        setRequest({ plan: direct, question, origin, followsQuestion });
         setTurn({ id: revision, question, stage: 'result' });
       } else {
-        setTurn({ id: revision, question, stage: 'message', title: response.kind === 'clarification' ? 'Clarify your question.' : 'Outside this dataset.',
-          message: response.kind === 'clarification' ? response.message : response.reason });
+        setTurn({ id: revision, question, stage: 'message', title: direct.kind === 'clarification' ? 'Clarify your question.' : 'Outside this dataset.',
+          message: direct.kind === 'clarification' ? direct.message : direct.reason });
       }
-    } catch (error) {
+    } catch {
       if (revision !== action.current) return;
       setTurn({ id: revision, question, stage: 'message', title: 'Question interrupted',
-        message: error instanceof LocalAiError && error.code === 'invalid-plan' ? 'The model could not prepare a valid query. Try different wording or use the query builder.' : 'Try asking again or choose a suggested question.' });
+        message: 'Try asking again or choose a suggested question.' });
     }
   }
 
@@ -138,7 +143,7 @@ function DatasetWorkspace({ manifest, ai }: { manifest: DatasetManifest; ai: Loc
 
   const results = <QueryResults state={query} manifest={manifest} inConversation={Boolean(turn)}
     origin={request.origin ?? (request.exampleId ? 'Example query' : 'Manual query')}
-    question={resultQuestion} followsQuestion={request.followsQuestion}
+    question={resultQuestion} followsQuestion={request.followsQuestion} matchedFrom={request.matchedFrom}
     onListMatches={listMatches?.kind === 'query' ? () => {
       setDraft(listQuestion);
       void ask(listQuestion, listMatches, true);
@@ -159,7 +164,7 @@ function DatasetWorkspace({ manifest, ai }: { manifest: DatasetManifest; ai: Loc
           onChange={setDraft} onAsk={ask} onExample={runExample} turnId={turn?.id} onNew={newQuestion}>
           {turn?.stage === 'result' ? results : turn?.stage === 'message' ? (
             <div className="chat-message" role="status"><p className="turn-question">{turn.question}</p><strong>{turn.title}</strong><p>{turn.message}</p></div>
-          ) : turn && <p className="chat-message" role="status">Preparing your answer…</p>}
+          ) : turn && <div className="chat-message" role="status"><p className="turn-question">{turn.question}</p><p>Matching your question on your device…</p></div>}
         </LocalAiPanel>
       </section>
       <div className="main-column">
