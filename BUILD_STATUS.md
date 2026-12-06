@@ -1,5 +1,39 @@
 # OpenData Local build status
 
+## Cricket-pitch fix on production
+
+December 6, 2026. Firebase Hosting promoted the verified cricket-pitch fix to production. Qwen selected the saved Scarborough cricket-pitch list for “Which Scarborough parks have cricket pitches?” All nine names and addresses matched the verified Toronto CSV, starting with Ashtonbee Reservoir Park at 21 Ashtonbee Rd. All six plural-amenity checks passed on production. [Live OpenData Local](https://opendata-local-toronto.web.app/)
+
+## Production Qwen suite
+
+December 6, 2026. The full WebGPU browser suite passed all 44 cases on production. Ten cases verified Qwen’s saved-question match and the result against an independent calculation from Toronto’s CSV. The rest covered direct queries and expected clarifications or no-match responses. While answering, Chrome made three same-origin GETs, each without a body or query string. [Live OpenData Local](https://opendata-local-toronto.web.app/)
+
+Five of six additional plural-amenity questions matched the saved title, area and amenity filters on production. Scarborough returned one park with a beach, North York returned 60 with either court, York returned five with both a playground and a washroom, and Etobicoke returned one with a firepit and six with a picnic site. Every name and address in the lists matched the verified CSV.
+
+Before the cricket-pitch fix, “Which Scarborough parks have cricket pitches?” picked the general Scarborough list on production. The preview maps the plural to the City’s `Cricket Pitch Field` label and declines explicit amenity requests when it cannot find a matching filter. All six supplemental questions passed on that preview, including the nine Scarborough cricket parks. The expanded WebGPU suite passed all 46 cases, and the build and 105 unit tests passed. [Firebase preview](https://opendata-local-toronto--follow-up-questions-6i9s7e9v.web.app)
+
+## Beach fix on production
+
+December 6, 2026. Firebase Hosting promoted the verified beach fix to production. The live homepage and entry assets matched the corrected preview. With Qwen enabled, submitting “Show me which Old Toronto parks have beaches” with Enter selected the saved beach list. All 13 names and addresses matched the verified Toronto CSV, starting with Balmy Beach Park at 1 Beech Ave. All six live paraphrase checks passed. [Live OpenData Local](https://opendata-local-toronto.web.app/)
+
+## Live Qwen paraphrase checks
+
+December 6, 2026. A fresh Chrome profile enabled Qwen on production and submitted six original phrasings with Enter. Five selected the correct saved question and matched the verified Toronto CSV, including two East York parks with both court types, six East York outdoor ping pong names and addresses, and nine Etobicoke off-leash park names and addresses. Chrome made no network requests while answering. [Live OpenData Local](https://opendata-local-toronto.web.app/)
+
+Before the fix, the live question “Show me which Old Toronto parks have beaches” matched the unfiltered Old Toronto list of 478 park records. The correct list contains 13 records. The preview fix preserves the plural amenity and the list intent when the place precedes the facility type. All six paraphrases passed on the corrected preview, and the complete WebGPU check passed 44 of 44 cases. The build and 101 unit tests passed. [Firebase preview](https://opendata-local-toronto--follow-up-questions-6i9s7e9v.web.app)
+
+## Production release of expanded autocomplete
+
+December 6, 2026. Firebase Hosting promoted the verified `follow-up-questions` preview to production on `opendata-local-toronto`. The live homepage and manifest matched the preview, and the live facility CSV matched the verified snapshot checksum. [Live OpenData Local](https://opendata-local-toronto.web.app/)
+
+Chrome at phone width verified that the autocomplete scrolls through 441 matches for `parks` and reaches the last match by keyboard. Two suggestions selected from partial text matched the CSV. Etobicoke returned 45 park records listing tennis or pickleball courts, and the North York pickleball list returned all 30 names and addresses.
+
+## Scrollable suggestions and expanded question library
+
+December 6, 2026. **Ask Toronto** scrolls through all matching questions and displays the match count. The saved library grew from 19 to 499 questions. It covers counts and name-and-address lists for all 25 published park amenities across Toronto and its six former municipalities, plus combined amenities, facility types and area comparisons. [Firebase preview](https://opendata-local-toronto--follow-up-questions-6i9s7e9v.web.app)
+
+All 499 saved answers matched independent calculations from the Toronto CSV. The build and 100 unit tests passed. The 20 standard browser tests passed, including scrolling through 441 matches for `parks` and selecting a match by keyboard on a phone-sized screen. The final hosted check passed all 43 typed cases, including nine Qwen matches. The model matched an Etobicoke paraphrase to the either-court count of 45 and a North York paraphrase to the list of 30 parks with pickleball courts.
+
 ## Question autocomplete and local classification
 
 December 5, 2026. **Ask Toronto** suggests up to five matches from the 19 saved questions as the user types. Clicking, tapping or selecting a suggestion with the keyboard runs its saved query. Supported counts, comparisons and follow-ups still run directly. With local AI enabled, Qwen selects a saved question for other wording or returns no match. The reply shows the matched question and the user’s wording. [Firebase preview](https://opendata-local-toronto--follow-up-questions-6i9s7e9v.web.app)

@@ -234,12 +234,20 @@ details summary::-webkit-details-marker { display: none; }
 }
 .ai-question input:focus-visible { outline: none; }
 .ai-question button { min-width: 62px; min-height: 44px; }
+.ai-suggestion-count {
+  padding: 6px 13px;
+  border-top: 1px solid var(--line);
+  color: var(--muted);
+  font-size: .78rem;
+  font-weight: 650;
+}
 .ai-suggestions {
   max-height: min(40dvh, 18rem);
-  overflow: auto;
+  overflow-y: auto;
+  overscroll-behavior-y: contain;
+  scrollbar-gutter: stable;
   margin: 0;
   padding: 4px;
-  border-top: 1px solid var(--line);
   list-style: none;
 }
 .ai-suggestions li {
@@ -252,6 +260,7 @@ details summary::-webkit-details-marker { display: none; }
   color: var(--ink);
   font-size: .875rem;
   line-height: 1.35;
+  overflow-wrap: anywhere;
   cursor: pointer;
 }
 .ai-suggestions li:is(:hover, [aria-selected="true"]) { background: var(--tint); }

@@ -1,6 +1,6 @@
 import { parse } from 'csv-parse/sync';
 import pointInPolygon from 'point-in-polygon-hao';
-import { datasetId, examples } from './toronto-examples.mjs';
+import { buildExamples, datasetId } from './toronto-examples.mjs';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
@@ -239,6 +239,15 @@ function csvCell(value) {
   return `"${String(value).replaceAll('"', '""')}"`;
 }
 
+function publishedColumns(rows) {
+  return columns.map((column) => {
+    if (column.name === 'facility_type') return { ...column, values: [...new Set(rows.map((row) => row.facility_type))].sort() };
+    if (column.name === 'former_municipality') return { ...column, values: [...municipalities.values()].sort() };
+    if (column.isList) return { ...column, values: [...new Set(rows.flatMap((row) => row.amenities?.split(', ').filter(Boolean) ?? []))].sort() };
+    return column;
+  });
+}
+
 function verifySnapshot(manifest, bytes) {
   const snapshot = manifest.snapshot;
   if (bytes.length !== snapshot.bytes || sha256(bytes) !== snapshot.sha256 ||
@@ -255,8 +264,13 @@ function verifySnapshot(manifest, bytes) {
   if (rows.length !== snapshot.rowCount || rows.length !== snapshot.sourceRowCount) {
     throw new Error('The CSV row count does not match its manifest and source row count.');
   }
+  if (!isDeepStrictEqual(manifest.columns, publishedColumns(rows))) {
+    throw new Error('The published column values differ from the Toronto snapshot.');
+  }
   for (const { plan } of manifest.examples) validatePlan(manifest, plan);
-  if (!isDeepStrictEqual(manifest.examples, examples)) throw new Error('The published questions differ from the Toronto question library.');
+  if (!isDeepStrictEqual(manifest.examples, buildExamples(manifest.columns))) {
+    throw new Error('The published questions differ from the Toronto question library.');
+  }
   return rows;
 }
 
@@ -272,6 +286,7 @@ async function refresh() {
   const lines = rows.map((row) => headers.map((name) => csvCell(row[name])).join(','));
   const bytes = Buffer.from([headers.join(','), ...lines, ''].join('\n'));
   const checksum = sha256(bytes);
+  const datasetColumns = publishedColumns(rows);
   const manifest = manifestSchema.parse({
     id: datasetId,
     title: pkg.title,
@@ -301,17 +316,12 @@ async function refresh() {
       ],
     },
     primaryKey: 'asset_id',
-    columns: columns.map((column) => {
-      if (column.name === 'facility_type') return { ...column, values: [...new Set(rows.map((row) => row.facility_type))].sort() };
-      if (column.name === 'former_municipality') return { ...column, values: [...municipalities.values()].sort() };
-      if (column.isList) return { ...column, values: [...new Set(rows.flatMap((row) => row.amenities?.split(', ') ?? []))].sort() };
-      return column;
-    }),
+    columns: datasetColumns,
     defaultColumns: ['asset_name', 'facility_type', 'address'],
     measures,
     geo: { latColumn: 'latitude', lonColumn: 'longitude', labelColumn: 'asset_name', boundary,
       formerMunicipalities: { ...geography.source, unmatchedCount } },
-    examples,
+    examples: buildExamples(datasetColumns),
     limitations: [
       'This citywide inventory is a snapshot. Check the City’s site for current hours and operating status.',
       'Amenities come from the City’s selected list. A blank amenity field gives no information about amenities at that facility.',
@@ -340,12 +350,15 @@ async function refresh() {
   console.log(`Published ${boundary.featureCount} official neighbourhood boundaries in ${boundary.assetPath} (${boundary.bytes} bytes).`);
 }
 
-async function verify() {
+async function readManifest() {
   const raw = await readFile(manifestPath, 'utf8').catch((error) => {
     if (error.code === 'ENOENT') throw new Error('Missing data manifest. Restore the tracked snapshot or run npm run data:refresh.');
     throw error;
   });
-  const manifest = manifestSchema.parse(JSON.parse(raw));
+  return manifestSchema.parse(JSON.parse(raw));
+}
+
+async function verifyFiles(manifest) {
   const bytes = await readFile(join(dataDirectory, basename(manifest.snapshot.assetPath)));
   const rows = verifySnapshot(manifest, bytes);
   const boundary = manifest.geo?.boundary;
@@ -353,6 +366,25 @@ async function verify() {
   verifyBoundary(boundary, await readFile(join(dataDirectory, basename(boundary.assetPath))));
   console.log(`Verified ${rows.length} records, ${bytes.length} bytes and SHA-256 ${manifest.snapshot.sha256}.`);
   console.log(`Verified ${boundary.featureCount} neighbourhoods, ${boundary.bytes} bytes and SHA-256 ${boundary.sha256}.`);
+  console.log(`Verified ${manifest.examples.length} saved questions.`);
+}
+
+async function verify() {
+  await verifyFiles(await readManifest());
+}
+
+async function rebuildQuestions() {
+  const previous = await readManifest();
+  const manifest = manifestSchema.parse({ ...previous, examples: buildExamples(previous.columns) });
+  await verifyFiles(manifest);
+  const stage = await mkdtemp(join(root, '.data-refresh-'));
+  try {
+    const file = join(stage, 'manifest.json');
+    await writeFile(file, `${JSON.stringify(manifest, null, 2)}\n`);
+    await rename(file, manifestPath);
+  } finally {
+    await rm(stage, { recursive: true, force: true });
+  }
 }
 
 async function inspect() {
@@ -369,8 +401,10 @@ async function inspect() {
 }
 
 try {
-  const action = { inspect, refresh, verify }[process.argv[2]];
-  if (!['inspect', 'refresh', 'verify'].includes(process.argv[2])) throw new Error('Choose inspect, refresh or verify.');
+  const actions = { inspect, refresh, verify, questions: rebuildQuestions };
+  const name = process.argv[2];
+  if (!Object.hasOwn(actions, name)) throw new Error('Choose inspect, refresh, verify or questions.');
+  const action = actions[name];
   await action();
 } catch (error) {
   console.error(error.message);

@@ -14,7 +14,7 @@ npm run dev
 
 Open the URL printed by Vite. The default result groups facility asset records by type. The **Datasets** panel shows the Toronto source, snapshot dates and coverage. Open **Build a query** to filter and sort individual records or count them by facility type or former municipality. For an inclusive amenity search, select **Listed amenities**, choose **Includes any of** and check the items. A facility listing several selected items counts once. **Edit query** opens the current result in the builder.
 
-Type in **Ask Toronto** to see matches from the 19 saved questions. Select a suggestion or use the arrow keys and Enter to run it immediately. Press **Ask** or Enter on your own wording. Supported counts and comparisons run without a model download. Try “How many Scarborough parks list either tennis or pickleball courts?” or “Which has more parks with playgrounds, Scarborough or North York?” Counts cover the whole city or one former municipality. A comparison shows each area’s count and their difference, including zeros and ties.
+Type in **Ask Toronto** to filter the 499 saved questions. Scroll through all matches, or use the arrow keys and Enter to run one. Try `etobicoke pickleball` for counts and park lists. The library covers the whole city and all six former municipalities, with questions for every published park amenity and comparisons between areas. Press **Ask** or Enter to submit your own wording. Supported counts and comparisons run without a model download.
 
 After a count, ask “Which ones?” or select **Show names and addresses**. The follow-up lists matching records using the previous answer’s filters. After a list, “What are their addresses?” keeps its order and limit. Follow-ups run without a model download.
 
@@ -43,6 +43,8 @@ npm run data:refresh
 ```
 
 `data:verify` checks the facility CSV and map geometry against the manifest, including schema, record counts, coordinate envelope, file sizes and SHA-256. `data:refresh` retrieves and validates the official CKAN facility CSV, neighbourhood map and former-municipality polygons before switching the manifest. Builds use the local snapshots.
+
+Run `node scripts/toronto-data.mjs questions` after editing the question templates to regenerate the library from the local snapshot manifest.
 
 During refresh, each facility’s published point is tested against the full-resolution boundaries of Toronto’s six former municipalities. A unique interior match supplies the municipality. One point in this snapshot, Thackeray Park, has no match and remains in citywide totals. **Old Toronto** selects the pre-amalgamation municipality. **Toronto** on its own covers the whole city. [City of Toronto former municipality boundaries](https://open.toronto.ca/dataset/former-municipality-boundaries/)
 

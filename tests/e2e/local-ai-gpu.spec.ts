@@ -20,6 +20,7 @@ const groupCounts = (subset: Record[]) => {
 const countParks = (amenity: string) => records.filter((row) => row.facility_type === 'Park' && withAmenity(row, amenity)).length;
 const parks = records.filter((row) => row.facility_type === 'Park');
 const scarborough = parks.filter((row) => row.former_municipality === 'Scarborough');
+const etobicoke = parks.filter((row) => row.former_municipality === 'Etobicoke');
 const eitherCourt = (row: Record) => withAmenity(row, 'Tennis Court') || withAmenity(row, 'Pickleball Court');
 function comparedParks(places: string[], match: (row: Record) => boolean, ascending = false) {
   const totals = places.map((place) => ({ place, n: parks.filter((r) => r.former_municipality === place && match(r)).length }));
@@ -35,6 +36,12 @@ const cases: { question: string; expected: Expected; exampleId?: string }[] = [
   { question: 'Give me the total number of entries classed as parks.', exampleId: 'park-count', expected: { count: parks.length } },
   { question: 'How many community centers have restrooms?', exampleId: 'centre-washrooms', expected: { count: records.filter((r) => r.facility_type === 'Community Centre' && withAmenity(r, 'Washroom')).length } },
   { question: 'How many facilities are missing an amenity list?', exampleId: 'blank-amenities', expected: { count: records.filter((r) => !r.amenities).length } },
+  { question: 'What is the number of parks in Etobicoke equipped with either a tennis court or a pickleball court?', exampleId: 'count-parks-etobicoke-either-court', expected: { count: etobicoke.filter(eitherCourt).length } },
+  { question: 'Where can I find North York parks with a pickleball court?', exampleId: 'list-parks-north-york-pickleball-court', expected: { names: parks.filter((r) => r.former_municipality === 'North York' && withAmenity(r, 'Pickleball Court')).map(({ asset_name }) => asset_name).sort() } },
+  { question: 'How many community centres in East York have restrooms?', exampleId: 'count-community-centres-east-york-washroom', expected: { count: records.filter((r) => r.facility_type === 'Community Centre' && r.former_municipality === 'East York' && withAmenity(r, 'Washroom')).length } },
+  { question: 'Show me which Old Toronto parks have beaches.', exampleId: 'list-parks-old-toronto-beach', expected: { names: parks.filter((r) => r.former_municipality === 'Old Toronto' && withAmenity(r, 'Beach')).map(({ asset_name }) => asset_name).sort() } },
+  { question: 'Which Scarborough parks have cricket pitches?', exampleId: 'list-parks-scarborough-cricket-pitch-field', expected: { names: scarborough.filter((r) => withAmenity(r, 'Cricket Pitch Field')).map(({ asset_name }) => asset_name).sort() } },
+  { question: 'Which Etobicoke parks have water fountains?', expected: { response: 'no match' } },
   { question: 'How many parks have a pickleball court?', expected: { count: countParks('Pickleball Court') } },
   { question: 'List 5 facilities with outdoor ping pong, alphabetically by name.', expected: { response: 'no match' } },
   { question: 'Which facility type has the most entries? Show only the top group and its count.', expected: { response: 'no match' } },
@@ -133,6 +140,8 @@ test('checks Qwen question matches and direct answers against Toronto CSV calcul
           await expect(results.locator('.result-origin')).toHaveText('Matched question');
           await expect(results.locator('.result-context')).toHaveText(`You asked “${question}”`);
           await expect(questionBox).toHaveValue(savedQuestion);
+        } else if (manifest.examples.some((example) => example.question === question)) {
+          await expect(results.locator('.result-origin')).toHaveText('Example query');
         } else {
           await expect(results.locator('.result-origin')).toHaveText(/^(Area comparison|Record count)$/);
         }

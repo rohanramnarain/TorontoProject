@@ -13,6 +13,8 @@ function equivalents(question: string) {
     .replace(/\bdog parks?\b/gi, 'parks with a dog off-leash area')
     .replace(/\b(?:dog )?off[- ]+leash(?: dog)?(?: areas?)?\b|\bwithout (?:a leash|leashes)\b/gi, 'dog off-leash area')
     .replace(/\b(?:restrooms?|bathrooms?|toilets?)\b/gi, 'washroom')
+    .replace(/\bbeaches\b/gi, 'beach')
+    .replace(/\bcricket pitch(?:es)?(?: fields?)?\b/gi, 'cricket pitch field')
     .replace(/\b(?:outdoor )?ping[- ]pong\b/gi, 'outdoor ping pong');
 }
 
@@ -42,6 +44,13 @@ function filterValues(plan: QueryPlan, column: string) {
     : []);
 }
 
+function requestedRowLimit(question: string) {
+  const count = /\b(?:first|last|top|limit(?: to)?|show(?: me)?|list|give me) (?:the )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i.exec(question)?.[1].toLowerCase();
+  if (count === undefined) return;
+  const countWords = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
+  return /^\d+$/.test(count) ? Number(count) : countWords.indexOf(count);
+}
+
 function scopeCandidates(manifest: DatasetManifest, question: string) {
   const columnValues = (field: string) => manifest.columns.find(({ name }) => name === field)?.values ?? [];
   const areaValues = columnValues('former_municipality');
@@ -60,7 +69,8 @@ function scopeCandidates(manifest: DatasetManifest, question: string) {
   if (negatesAmenity || addsUnrecognizedItem) return [];
 
   const asksForCount = /\b(?:how many|number of|count (?:of|the|all|parks?|facilit(?:y|ies)|records?)|total number)\b/i.test(normalized);
-  const asksForList = !asksForCount && /\b(?:which (?:parks?|facilities|centres?|centers?)|list|names of|where (?:can|are))\b/i.test(normalized);
+  const namesListSubject = /\b(?:which|show me(?: the)?) (?:@\d+ )?(?:park|facilit(?:y|ie)|(?:(?:community|civic) )?centre)\b/.test(areas.marked);
+  const asksForList = !asksForCount && (namesListSubject || /\b(?:list|names of|where (?:can|are))\b/i.test(normalized));
   const groupBy = /\b(?:by|per|each) (?:facility )?(?:type|category|categorie|kind)\b/.test(text) ? 'facility_type'
     : /\b(?:by|per|each) (?:former )?(?:municipality|municipalitie|borough|area)\b/.test(text) ? 'former_municipality' : undefined;
   const hasSubject = types.length || amenities.named.length || groupBy || /\b(?:facilit(?:y|ie)|record|entrie|entry|site)\b/.test(text);
@@ -70,25 +80,28 @@ function scopeCandidates(manifest: DatasetManifest, question: string) {
     : undefined;
   const nameDirection = /\breverse alphabetical(?:ly)?\b/.test(text) ? 'desc'
     : /\b(?:alphabetical(?:ly)?|a to z)\b/.test(text) ? 'asc' : undefined;
-  const countWords = ['zero', 'one', 'two', 'three', 'four', 'five', 'six', 'seven', 'eight', 'nine', 'ten'];
-  const limitWord = /\b(?:first|last|top|limit(?: to)?|show(?: me)?|list|give me) (?:the )?(\d+|one|two|three|four|five|six|seven|eight|nine|ten)\b/i.exec(question)?.[1].toLowerCase();
   const asksForOne = /\b(?:top|bottom|first|last) (?:group|record|match|row|result|entry)\b|^ which (?:facility )?(?:type|category|borough) has the (?:most|fewest)\b/.test(text);
-  const limit = limitWord ? (Number.isNaN(Number(limitWord)) ? countWords.indexOf(limitWord) : Number(limitWord))
-    : asksForOne ? 1 : undefined;
+  const limit = requestedRowLimit(question) ?? (asksForOne ? 1 : undefined);
   const missingField = /\b(?:blank|missing|unreported|unlisted|no) (?:(?:a|an|the) )?(?:listed )?(?:amenity|amenitie|feature)\b|\b(?:amenity|amenitie|feature) (?:list |field )?(?:is )?(?:blank|missing|unreported)\b/.test(text) ? 'amenities'
     : /\b(?:blank|missing|unreported|no) (?:(?:a|an|the) )?(?:street )?(?:address|addresse)\b/.test(text) ? 'address' : undefined;
+  const amenityClause = /\b(?:park|centre|facilit(?:y|ie))(?: (?:in|within|across|throughout) (?:@\d+|(?:the city of )?toronto))?(?: that)? (?:with|have|ha|include|offer|list|feature|provide) (.+)$/
+    .exec(areas.marked)?.[1].trim();
+  const requestsDisplayFields = asksForList && /^(?:the |their )?(?:name(?: and addresse?)?|addresse?(?: and name)?)$/.test(amenityClause ?? '');
+  // An explicit but unknown amenity must not become an unfiltered saved question.
+  if (amenityClause && !amenities.named.length && !missingField && !requestsDisplayFields) return [];
 
-  return manifest.examples.filter(({ plan }) => {
+  return manifest.examples.filter(({ plan, question: savedQuestion }) => {
     if (!sameTerms(areas.named, plan.compareValues ?? filterValues(plan, 'former_municipality'))) return false;
     if (!sameTerms(types, filterValues(plan, 'facility_type'))) return false;
     if (!sameTerms(amenities.named, filterValues(plan, 'amenities'))) return false;
     if (amenities.named.length > 1 && usesAlternatives !== plan.filters.some(({ op }) => op === 'has_any')) return false;
-    if (asksForCount && !plan.metrics.length || asksForList && plan.metrics.length && !plan.compareValues) return false;
+    if (asksForCount && !plan.metrics.length || asksForList && plan.metrics.length && !groupBy && !plan.compareValues) return false;
     if (plan.compareValues ? groupBy && !plan.groupBy.includes(groupBy) : plan.groupBy[0] !== groupBy) return false;
     const sort = plan.sort[0];
     if (rankDirection && (sort?.direction !== rankDirection || sort.field !== plan.metrics[0]?.alias)) return false;
     if (nameDirection && (sort?.direction !== nameDirection || sort.field !== (plan.groupBy[0] ?? 'asset_name'))) return false;
     if (limit !== undefined && plan.limit !== limit) return false;
+    if (limit === undefined && !plan.metrics.length && requestedRowLimit(savedQuestion) !== undefined) return false;
     if (missingField !== plan.filters.find(({ op }) => op === 'is_null')?.field) return false;
     return true;
   });

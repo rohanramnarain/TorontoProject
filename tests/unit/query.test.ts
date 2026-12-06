@@ -120,6 +120,101 @@ it('requires a bounded list of text values for an inclusive amenity filter', () 
   expect(query.sql).not.toContain('Tennis Court');
 });
 
+it('matches every saved question family across Toronto and its former municipalities to the CSV', () => {
+  type Facility = { facility_type: string; former_municipality: string; amenities: string; asset_name: string; address: string; asset_id: string };
+  const facilities: Facility[] = parse(csv, { columns: true });
+  const places = real.columns.find(({ name }) => name === 'former_municipality')!.values!;
+  const amenities = real.columns.find(({ name }) => name === 'amenities')!.values!;
+  const byId = new Map(real.examples.map((example) => [example.id, example]));
+  const verified = new Set<string>();
+  const slug = (value: string) => value.toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  const compareText = (a: string, b: string) => Buffer.from(a).compare(Buffer.from(b));
+  const legacyIds: Record<string, string> = {
+    'count-parks-toronto': 'park-count',
+    'count-parks-scarborough': 'scarborough-parks',
+    'count-parks-north-york-playground': 'north-york-playgrounds',
+    'count-parks-east-york-washroom': 'east-york-washrooms',
+    'count-parks-york-basketball-court': 'york-basketball',
+    'list-parks-toronto-dog-off-leash-area': 'off-leash-parks',
+    'count-parks-toronto-either-court': 'either-court',
+    'count-parks-scarborough-either-court': 'scarborough-courts',
+    'count-parks-toronto-both-courts': 'both-courts',
+    'count-parks-toronto-playground-and-washroom': 'playgrounds-washrooms',
+    'count-community-centres-toronto-washroom': 'centre-washrooms',
+    'compare-parks-north-york-scarborough-playgrounds': 'compare-playgrounds',
+  };
+
+  function check(id: string, fields: string[], expectedRows: (string | bigint | null)[][], total: number, matched = total) {
+    const actualId = legacyIds[id] ?? id;
+    const example = byId.get(actualId);
+    if (!example) throw new Error(`Missing saved question ${actualId}`);
+    const { sql, values, columns } = compileQuery(real, example.plan);
+    expect(columns.map(({ name }) => name), example.question).toEqual(fields);
+    const statement = toronto.prepare(sql);
+    try {
+      const rows = statement.query(...values).toArray().map((row) => row.toJSON());
+      expect(rows.map((row) => fields.map((field) => row[field])), example.question).toEqual(expectedRows);
+      expect(rows[0]?.[resultFields.total] ?? 0n, example.question).toBe(BigInt(total));
+      expect(rows[0]?.[resultFields.matched] ?? rows[0]?.[resultFields.total] ?? 0n, example.question).toBe(BigInt(matched));
+    } finally {
+      statement.close();
+    }
+    verified.add(actualId);
+  }
+
+  const has = (record: Facility, amenity: string) => record.amenities.split(', ').includes(amenity);
+  const parkRecords = facilities.filter(({ facility_type }) => facility_type === 'Park');
+  const centreRecords = facilities.filter(({ facility_type }) => facility_type === 'Community Centre');
+  function countAndList(id: string, matches: Facility[]) {
+    check(`count-${id}`, ['total'], [[BigInt(matches.length)]], 1, matches.length);
+    const limit = legacyIds[`list-${id}`] === 'off-leash-parks' ? 20 : maxRows;
+    const sorted = [...matches].sort((a, b) => compareText(a.asset_name, b.asset_name) || compareText(a.asset_id, b.asset_id));
+    check(`list-${id}`, ['asset_name', 'address'], sorted.slice(0, limit).map(({ asset_name, address }) => [asset_name, address || null]), matches.length);
+  }
+
+  for (const place of ['Toronto', ...places]) {
+    const scope = slug(place);
+    const scoped = (records: Facility[]) => records.filter((row) => place === 'Toronto' || row.former_municipality === place);
+    const parks = scoped(parkRecords);
+    const centres = scoped(centreRecords);
+    countAndList(`parks-${scope}`, parks);
+    countAndList(`facilities-${scope}`, scoped(facilities));
+    countAndList(`community-centres-${scope}`, centres);
+    countAndList(`civic-centres-${scope}`, scoped(facilities.filter(({ facility_type }) => facility_type === 'Civic Centre')));
+    for (const amenity of amenities) {
+      countAndList(`parks-${scope}-${slug(amenity)}`, parks.filter((row) => has(row, amenity)));
+    }
+    const tennis = (row: Facility) => has(row, 'Tennis Court');
+    const pickleball = (row: Facility) => has(row, 'Pickleball Court');
+    countAndList(`parks-${scope}-either-court`, parks.filter((row) => tennis(row) || pickleball(row)));
+    countAndList(`parks-${scope}-both-courts`, parks.filter((row) => tennis(row) && pickleball(row)));
+    countAndList(`parks-${scope}-playground-and-washroom`, parks.filter((row) => has(row, 'Playground') && has(row, 'Washroom')));
+    countAndList(`community-centres-${scope}-washroom`, centres.filter((row) => has(row, 'Washroom')));
+  }
+
+  for (const [index, first] of places.entries()) {
+    for (const second of places.slice(index + 1)) {
+      const id = `compare-parks-${slug(first)}-${slug(second)}`;
+      for (const playground of [false, true]) {
+        const totals = [first, second].map((place) => ({
+          place,
+          count: parkRecords.filter((row) => row.former_municipality === place && (!playground || has(row, 'Playground'))).length,
+        }));
+        totals.sort((a, b) => b.count - a.count || compareText(a.place, b.place));
+        check(playground ? `${id}-playgrounds` : id, ['former_municipality', 'total'],
+          totals.map(({ place, count }) => [place, BigInt(count)]), 2, totals[0].count + totals[1].count);
+      }
+    }
+  }
+
+  const otherCuratedQuestions = [
+    'by-type', 'etobicoke-dogs', 'old-toronto-ping-pong', 'parks-by-area',
+    'blank-amenities', 'compare-courts', 'compare-beaches',
+  ];
+  expect([...byId.keys()].sort()).toEqual([...verified, ...otherCuratedQuestions].sort());
+  expect(new Set(real.examples.map(({ question }) => question.toLowerCase())).size).toBe(byId.size);
+}, 30_000);
+
 it('compares every area pair for every published amenity against the real CSV, including zeros and ties', () => {
   const places = real.columns.find(({ name }) => name === 'former_municipality')!.values!;
   const amenities = real.columns.find(({ name }) => name === 'amenities')!.values!;

@@ -1,3 +1,5 @@
+import { maxRows } from '../src/core/query-schema.ts';
+
 export const datasetId = 'toronto-parks';
 
 const park = { field: 'facility_type', op: 'eq', value: 'Park' };
@@ -27,7 +29,7 @@ function alphabetical(limit, ...filters) {
   return { ...base, filters, select: ['asset_name', 'address'], sort: [{ field: 'asset_name', direction: 'asc' }], limit };
 }
 
-export const examples = [
+const originalExamples = [
   { id: 'by-type', question: 'How many facilities are listed by type?', plan: by('facility_type') },
   { id: 'park-count', question: 'How many parks are listed?', plan: count(park) },
   { id: 'off-leash-parks', question: 'Which parks list a dog off-leash area?', plan: alphabetical(20, park, item('Dog Off-Leash Area')) },
@@ -48,3 +50,75 @@ export const examples = [
   { id: 'compare-courts', question: 'Compare parks with tennis or pickleball courts in East York and York.', plan: compare('East York', 'York', park, eitherCourt) },
   { id: 'compare-beaches', question: 'Compare parks with beaches in Old Toronto and North York.', plan: compare('Old Toronto', 'North York', park, item('Beach')) },
 ];
+
+function slug(value) {
+  return value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '');
+}
+
+const uncountableAmenities = new Set(['Disc Golf', 'Outdoor Fitness Equipment', 'Outdoor Ping Pong/Table Tennis', 'Skateboarding', 'Wi-Fi']);
+
+function amenityPhrase(value) {
+  const label = value === 'Wi-Fi' ? value : value.toLowerCase();
+  if (uncountableAmenities.has(value)) return label;
+  return `${/^[aeiou]/.test(label) ? 'an' : 'a'} ${label}`;
+}
+
+function planKey(plan) {
+  const filters = plan.filters.map(({ field, op, value }) =>
+    JSON.stringify([field, op, Array.isArray(value) ? value.toSorted() : value])).sort();
+  return JSON.stringify([plan.select, filters, plan.groupBy, plan.compareValues?.toSorted(), plan.metrics, plan.sort, plan.limit]);
+}
+
+export function buildExamples(columns) {
+  const values = (name) => columns.find((column) => column.name === name).values;
+  const amenities = values('amenities');
+  const areas = values('former_municipality');
+  const types = values('facility_type');
+  const examples = [...originalExamples];
+  const plans = new Set(examples.map(({ plan }) => planKey(plan)));
+
+  function add(id, question, plan) {
+    const key = planKey(plan);
+    if (plans.has(key)) return;
+    plans.add(key);
+    examples.push({ id, question, plan });
+  }
+
+  for (const location of ['Toronto', ...areas]) {
+    const citywide = location === 'Toronto';
+    const scope = citywide ? [] : [area(location)];
+    const place = slug(location);
+    function addCountAndList(subject, filters, amenity = '', label = '', limit = maxRows) {
+      const key = [slug(subject), place, amenity].filter(Boolean).join('-');
+      const description = `${subject} in ${location}`;
+      const countQuestion = label ? `How many ${description} list ${label}?` : `How many ${subject} are in ${location}?`;
+      add(`count-${key}`, countQuestion, count(...filters));
+      add(`list-${key}`, `List ${description}${label ? ` with ${label}` : ''} alphabetically.`, alphabetical(limit, ...filters));
+    }
+
+    addCountAndList('facilities', scope);
+    for (const type of types) {
+      addCountAndList(`${type.toLowerCase()}s`, [{ field: 'facility_type', op: 'eq', value: type }, ...scope]);
+    }
+    const parks = [park, ...scope];
+    for (const amenity of amenities) {
+      // The original citywide off-leash preset already supplies an alphabetical preview.
+      const limit = citywide && amenity === 'Dog Off-Leash Area' ? 20 : maxRows;
+      addCountAndList('parks', [...parks, item(amenity)], slug(amenity), amenityPhrase(amenity), limit);
+    }
+    addCountAndList('parks', [...parks, eitherCourt], 'either-court', 'either a tennis court or a pickleball court');
+    addCountAndList('parks', [...parks, item('Tennis Court'), item('Pickleball Court')], 'both-courts', 'both tennis and pickleball courts');
+    addCountAndList('parks', [...parks, item('Playground'), item('Washroom')], 'playground-and-washroom', 'both a playground and a washroom');
+    addCountAndList('community centres', [centre, ...scope, item('Washroom')], 'washroom', 'a washroom');
+  }
+
+  for (const [index, first] of areas.entries()) {
+    for (const second of areas.slice(index + 1)) {
+      const key = `compare-parks-${slug(first)}-${slug(second)}`;
+      const places = `in ${first} and ${second}`;
+      add(key, `Compare the number of parks ${places}.`, compare(first, second, park));
+      add(`${key}-playgrounds`, `Compare the number of parks with playgrounds ${places}.`, compare(first, second, park, item('Playground')));
+    }
+  }
+  return examples;
+}

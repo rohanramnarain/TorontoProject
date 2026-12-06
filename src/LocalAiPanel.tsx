@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
+import { useLayoutEffect, useMemo, useRef, useState, type FormEvent, type KeyboardEvent, type ReactNode } from 'react';
 import { ArrowUp, ChevronDown, Cpu, Plus, Search, Sparkles } from 'lucide-react';
 import type { QueryPlan, QueryResponse } from './core/query-schema';
 import type { DatasetManifest } from './core/manifest';
@@ -24,6 +24,7 @@ export function LocalAiPanel({ ai, manifest, question, previousPlan, followUpRea
 }) {
   const { state } = ai;
   const box = useRef<HTMLInputElement>(null);
+  const optionList = useRef<HTMLUListElement>(null);
   const replyTitle = useRef<HTMLHeadingElement>(null);
   const [suggesting, setSuggesting] = useState(false);
   const [activeId, setActiveId] = useState<string>();
@@ -33,14 +34,30 @@ export function LocalAiPanel({ ai, manifest, question, previousPlan, followUpRea
   const direct = preset ? undefined : followUp ?? areaComparison(manifest, question) ?? recordCountQuestion(manifest, question);
   const asking = state.phase === 'ready' && state.asking;
   const canAsk = Boolean(question.trim()) && !asking && (Boolean(preset || direct) || state.phase === 'ready');
-  const suggestions = suggestQuestions(examples, question);
-  const expanded = suggesting && !asking && suggestions.length > 0;
+  const suggestions = useMemo(() => suggestQuestions(examples, question), [examples, question]);
+  const suggestionCount = suggestions.length;
+  const suggestionLabel = question.trim()
+    ? (suggestionCount === 1 ? 'match' : 'matches')
+    : (suggestionCount === 1 ? 'saved question' : 'saved questions');
+  const showSuggestions = suggesting && !asking;
+  const expanded = showSuggestions && suggestionCount > 0;
   const activeIndex = expanded ? suggestions.findIndex(({ id }) => id === activeId) : -1;
   const active = suggestions[activeIndex];
 
   useLayoutEffect(() => {
-    if (active) document.getElementById(optionId(active.id))?.scrollIntoView({ block: 'nearest' });
-  }, [active]);
+    if (optionList.current) optionList.current.scrollTop = 0;
+  }, [question]);
+
+  useLayoutEffect(() => {
+    const list = optionList.current;
+    const option = list?.children[activeIndex];
+    if (!list || !option) return;
+    const { top: optionTop, bottom: optionBottom } = option.getBoundingClientRect();
+    const listTop = list.getBoundingClientRect().top + list.clientTop;
+    const listBottom = listTop + list.clientHeight;
+    if (optionTop < listTop) list.scrollTop += optionTop - listTop;
+    else if (optionBottom > listBottom) list.scrollTop += optionBottom - listBottom;
+  }, [activeIndex]);
 
   useLayoutEffect(() => {
     if (turnId !== undefined) replyTitle.current?.focus({ preventScroll: true });
@@ -124,8 +141,11 @@ export function LocalAiPanel({ ai, manifest, question, previousPlan, followUpRea
             }} onKeyDown={onQuestionKeyDown} />
           <button className="primary-button" type="submit" disabled={!canAsk}>Ask <ArrowUp size={17} aria-hidden="true" /></button>
         </div>
+        {showSuggestions && <p className="ai-suggestion-count" role="status">
+          {suggestionCount ? `${suggestionCount} ${suggestionLabel}` : 'No saved questions match'}
+        </p>}
         {expanded && (
-          <ul id="question-options" className="ai-suggestions" role="listbox" aria-label="Suggested questions"
+          <ul id="question-options" ref={optionList} className="ai-suggestions" role="listbox" aria-label="Suggested questions"
             onMouseDown={(event) => event.preventDefault()}>
             {suggestions.map((example) => (
               <li key={example.id} id={optionId(example.id)} role="option" aria-selected={example.id === active?.id}
