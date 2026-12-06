@@ -1,5 +1,9 @@
 # OpenData Local build status
 
+## Full 46-case suite on production
+
+December 6, 2026. The full Qwen WebGPU suite passed all 46 cases on the live site after the cricket-pitch release. The suite’s Etobicoke water-fountain question returned no match. A separate Chrome check asked “Which parks in North York have drinking fountains?” after a successful park count. The app displayed “No matching saved question.” and cleared the previous result. [Live OpenData Local](https://opendata-local-toronto.web.app/)
+
 ## Cricket-pitch fix on production
 
 December 6, 2026. Firebase Hosting promoted the verified cricket-pitch fix to production. Qwen selected the saved Scarborough cricket-pitch list for “Which Scarborough parks have cricket pitches?” All nine names and addresses matched the verified Toronto CSV, starting with Ashtonbee Reservoir Park at 21 Ashtonbee Rd. All six plural-amenity checks passed on production. [Live OpenData Local](https://opendata-local-toronto.web.app/)
