@@ -72,6 +72,7 @@ export function QueryBuilder({ manifest, initial, onRun }: {
 }) {
   const [mode, setMode] = useState(initial.metrics.length ? 'summary' : 'records');
   const [group, setGroup] = useState(initial.groupBy[0] ?? '');
+  const [pair, setPair] = useState(initial.compareValues);
   const [measure, setMeasure] = useState(initial.metrics[0]?.measureId ?? manifest.measures[0].id);
   const [display, setDisplay] = useState(initial.select.length ? initial.select : manifest.defaultColumns);
   const [sort, setSort] = useState(initial.sort[0]?.field ?? '');
@@ -90,6 +91,8 @@ export function QueryBuilder({ manifest, initial, onRun }: {
   const groupFields = manifest.columns.filter(({ groupable }) => groupable);
   const defaultFilter = groupFields[0] ?? manifest.columns[0];
   const summary = mode === 'summary';
+  const categories = summary && manifest.measures.find(({ id }) => id === measure)?.operation === 'count' && !columns.get(group)?.isList
+    ? columns.get(group)?.values : undefined;
   const sortOptions = summary
     ? [...(group ? [{ name: group, label: columns.get(group)!.label }] : []),
       { name: measureAlias, label: manifest.measures.find(({ id }) => id === measure)!.label }]
@@ -108,6 +111,7 @@ export function QueryBuilder({ manifest, initial, onRun }: {
         select: summary ? [] : display,
         filters: filters.map((draft) => makeFilter(draft, columns.get(draft.field)!)),
         groupBy: summary && group ? [group] : [],
+        ...(categories && pair ? { compareValues: pair } : {}),
         metrics: summary ? [{ measureId: measure, alias: measureAlias }] : [],
         sort: sortField ? [{ field: sortField, direction }] : [],
         limit: Number(limit), visualization: 'table',
@@ -138,7 +142,7 @@ export function QueryBuilder({ manifest, initial, onRun }: {
             </label>
             <label className="query-field">
               <span>Group by</span>
-              <select value={group} onChange={(event) => setGroup(event.target.value)}>
+              <select value={group} onChange={(event) => { setGroup(event.target.value); setPair(undefined); }}>
                 <option value="">All matching records</option>
                 {groupFields.map(({ name, label }) => <option value={name} key={name}>{label}</option>)}
               </select>
@@ -146,6 +150,24 @@ export function QueryBuilder({ manifest, initial, onRun }: {
           </>
         )}
       </div>
+
+      {categories && categories.length >= 2 && (
+        <fieldset className="filters">
+          <legend>Comparison</legend>
+          <label><input type="checkbox" checked={Boolean(pair)} onChange={(event) => {
+            setPair(event.target.checked ? [categories[0], categories[1]] : undefined);
+            if (event.target.checked && Number(limit) < 2) setLimit('2');
+          }} /> Compare two values</label>
+          {pair && <div className="query-grid">
+            {pair.map((value, i) => <label className="query-field" key={i}>
+              <span>{i === 0 ? 'First' : 'Second'} {columns.get(group)!.label.toLowerCase()}</span>
+              <select value={value} onChange={(event) => setPair(i === 0 ? [event.target.value, pair[1]] : [pair[0], event.target.value])}>
+                {categories.map((option) => <option key={option} disabled={option === pair[1 - i]}>{option}</option>)}
+              </select>
+            </label>)}
+          </div>}
+        </fieldset>
+      )}
 
       {!summary && (
         <details className="display-fields">
@@ -219,7 +241,7 @@ export function QueryBuilder({ manifest, initial, onRun }: {
         </label>
         <label className="query-field">
           <span>Maximum rows</span>
-          <input type="number" min={1} max={maxRows} step={1} required value={limit} onChange={(event) => setLimit(event.target.value)} />
+          <input type="number" min={categories && pair ? 2 : 1} max={maxRows} step={1} required value={limit} onChange={(event) => setLimit(event.target.value)} />
         </label>
       </div>
       {error && <p className="query-error" role="alert">{error}</p>}

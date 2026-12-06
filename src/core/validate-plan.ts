@@ -70,6 +70,20 @@ export function validatePlan(manifest: DatasetManifest, input: unknown): QueryPl
     if (!measures.has(measureId)) throw new Error(`Unknown dataset measure ${measureId}.`);
     if (columns.has(alias)) throw new Error(`The measure alias ${alias} is already a dataset field.`);
   }
+  if (plan.compareValues) {
+    const group = columns.get(plan.groupBy[0]);
+    if (plan.groupBy.length !== 1 || plan.metrics.length !== 1 || measures.get(plan.metrics[0].measureId)?.operation !== 'count') {
+      throw new Error('A comparison needs one grouping field and a record count.');
+    }
+    assertUnique(plan.compareValues, 'The two comparison values');
+    if (!plan.compareValues.every((value) => group?.values?.includes(value)) || group?.isList) {
+      throw new Error('Choose two published categories from the grouping field.');
+    }
+    if (plan.limit < 2) throw new Error('Allow at least two rows to show both comparison values.');
+    if (plan.filters.some(({ field }) => field === group?.name)) {
+      throw new Error('Select the two comparison values in the comparison controls and remove filters on the same field.');
+    }
+  }
   if (plan.metrics.length === 0 ? plan.select.length === 0 || plan.groupBy.length > 0 : plan.select.length > 0) {
     throw new Error('Choose fields for a record list or measures for a summary.');
   }

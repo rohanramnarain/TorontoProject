@@ -18,8 +18,8 @@ export function quoteIdentifier(name: string) {
   return `"${name.replaceAll('"', '""')}"`;
 }
 
-function measureProjection(measure: Measure, source: Column | undefined) {
-  if (measure.operation === 'count') return { sql: 'count(*)', type: 'integer' } as const;
+function measureProjection(measure: Measure, source: Column | undefined, recordCount: string) {
+  if (measure.operation === 'count') return { sql: recordCount, type: 'integer' } as const;
   const field = quoteIdentifier(source!.name);
   const expression = `${measure.operation}(${field})`;
   if (measure.operation === 'avg' || source!.type === 'number') return { sql: expression, type: 'number' } as const;
@@ -37,7 +37,9 @@ export function compileQuery(manifest: DatasetManifest, input: unknown) {
     const identifier = quoteIdentifier(name);
     return type === 'date' ? `CAST(${identifier} AS VARCHAR) AS ${identifier}` : identifier;
   });
-  const values: QueryLiteral[] = [];
+  const values: QueryLiteral[] = [...(plan.compareValues ?? [])];
+  // An unmatched category produces one left-join row with a null record key.
+  const recordCount = plan.compareValues ? `count(matched.${quoteIdentifier(manifest.primaryKey)})` : 'count(*)';
   const where = plan.filters.map((filter) => {
     const column = field(filter.field);
     const identifier = quoteIdentifier(column.name);
@@ -65,7 +67,7 @@ export function compileQuery(manifest: DatasetManifest, input: unknown) {
   for (const { measureId, alias } of plan.metrics) {
     const measure = measures.get(measureId)!;
     const source = measure.operation === 'count' ? undefined : field(measure.field);
-    const { sql, type } = measureProjection(measure, source);
+    const { sql, type } = measureProjection(measure, source, recordCount);
     projection.push(`${sql} AS ${quoteIdentifier(alias)}`);
     columns.push({ name: alias, label: measure.label, type, units: source?.units });
   }
@@ -80,7 +82,7 @@ export function compileQuery(manifest: DatasetManifest, input: unknown) {
   }
   projection.push(`count(*) OVER () AS ${resultFields.total}`);
   if (plan.metrics.length) {
-    const matched = plan.groupBy.length ? 'CAST(sum(count(*)) OVER () AS BIGINT)' : 'count(*)';
+    const matched = plan.groupBy.length ? `CAST(sum(${recordCount}) OVER () AS BIGINT)` : recordCount;
     projection.push(`${matched} AS ${resultFields.matched}`);
   }
 
@@ -89,8 +91,14 @@ export function compileQuery(manifest: DatasetManifest, input: unknown) {
     ...plan.sort,
     ...ties.filter((name) => !plan.sort.some(({ field }) => field === name)).map((name) => ({ field: name, direction: 'asc' })),
   ];
-  const clauses = [`SELECT ${projection.join(',\n       ')}`, `FROM ${tableName}`];
-  if (where.length) clauses.push(`WHERE ${where.join('\n  AND ')}`);
+  const whereClause = where.length ? `\nWHERE ${where.join('\n  AND ')}` : '';
+  let from = `FROM ${tableName}${whereClause}`;
+  if (plan.compareValues) {
+    const key = quoteIdentifier(plan.groupBy[0]);
+    from = `FROM (VALUES (CAST(? AS VARCHAR)), (CAST(? AS VARCHAR))) AS requested(${key})\n` +
+      `LEFT JOIN (SELECT * FROM ${tableName}${whereClause}) AS matched USING (${key})`;
+  }
+  const clauses = [`SELECT ${projection.join(',\n       ')}`, from];
   if (plan.groupBy.length) clauses.push(`GROUP BY ${plan.groupBy.map(quoteIdentifier).join(', ')}`);
   if (sort.length) clauses.push(`ORDER BY ${sort.map(({ field, direction }) => `${quoteIdentifier(field)} ${direction.toUpperCase()} NULLS LAST`).join(', ')}`);
   clauses.push('LIMIT ?');

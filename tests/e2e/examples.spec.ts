@@ -116,11 +116,12 @@ test('runs a sorted manual query and shows its calculation, map and CSV without 
   });
   await page.goto('/');
   await expect(page.getByRole('table', { name: 'Query results' })).toBeVisible();
-  const search = page.getByRole('searchbox', { name: 'Search datasets' });
-  await search.fill('bus schedule');
-  await expect(page.getByText('No datasets match this search.')).toBeVisible();
-  await search.fill('playground');
-  await expect(page.getByRole('button', { name: manifest.title })).toBeVisible();
+  const dataset = page.getByRole('complementary', { name: 'Datasets' });
+  await expect(dataset.getByRole('searchbox')).toHaveCount(0);
+  await expect(dataset.getByRole('heading', { name: manifest.title })).toBeVisible();
+  await expect(dataset.getByRole('link', { name: 'View dataset source' })).toHaveAttribute('href', manifest.source.portalUrl);
+  await dataset.getByText('Coverage and limitations', { exact: true }).click();
+  await expect(dataset.getByRole('link', { name: 'Original CSV' })).toHaveAttribute('href', manifest.source.resourceUrl);
 
   await page.getByText('Build a query', { exact: true }).click();
   await page.getByRole('combobox', { name: 'Show', exact: true }).selectOption('records');
@@ -203,11 +204,17 @@ test('keeps the examples keyboard accessible at a narrow viewport', async ({ pag
   await page.goto('/');
   const second = page.getByRole('button', { name: manifest.examples[1].question });
   await expect(second).toBeVisible();
-  await expect(page.getByRole('link', { name: 'Find datasets' })).toHaveAttribute('href', '#dataset-heading');
+  await expect(page.getByRole('link', { name: 'Dataset details' })).toHaveAttribute('href', '#dataset-heading');
   await page.keyboard.press('Tab');
   await expect(page.getByRole('link', { name: 'Skip to queries' })).toBeFocused();
   await page.keyboard.press('Enter');
   await expect(page.getByRole('main')).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('link', { name: 'Dataset details' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('combobox', { name: 'Suggested questions' })).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(page.getByRole('textbox', { name: 'Ask Toronto' })).toBeFocused();
   for (let step = 0; step < 6 && !await second.evaluate((button) => document.activeElement === button); step++) {
     await page.keyboard.press('Tab');
   }

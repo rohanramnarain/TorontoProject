@@ -1,86 +1,70 @@
-import { ArrowRight, ArrowUpRight, ChartNoAxesColumn, ChevronDown, Database, Hash, ListFilter, LockKeyhole, Search, SlidersHorizontal } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { ArrowRight, ArrowUpRight, ChartNoAxesColumn, ChevronDown, Database, Hash, ListFilter, LockKeyhole, SlidersHorizontal } from 'lucide-react';
+import { useEffect, useRef, useState } from 'react';
 import { HowAndWhy } from './HowAndWhy';
 import { LocalAiPanel } from './LocalAiPanel';
 import { QueryBuilder } from './QueryBuilder';
 import { QueryResults, formatCount, formatDate, type QueryState } from './QueryResults';
-import { createCatalogue } from './core/catalogue';
 import { attribution, licenceUrl, manifestSchema, type DatasetManifest } from './core/manifest';
-import type { QueryPlan } from './core/query-schema';
+import { recordFollowUp } from './core/record-follow-up';
+import type { QueryPlan, QueryResponse } from './core/query-schema';
 import brandMark from './favicon.png';
 import { useLocalAi, type LocalAi } from './local-ai/use-local-ai';
+import { LocalAiError } from './local-ai/worker-client';
 
-type ManifestState = { status: 'loading' | 'error' } | { status: 'ready'; manifests: DatasetManifest[] };
+type ManifestState = { status: 'loading' | 'error' } | { status: 'ready'; manifest: DatasetManifest };
 
-function DatasetDetails({ manifest }: { manifest: DatasetManifest }) {
+function DatasetPanel({ manifest }: { manifest: DatasetManifest }) {
   const { source, snapshot } = manifest;
-  return (
-    <div className="dataset-content">
-      <p>{manifest.description}</p>
-      <dl className="dataset-meta">
-        <div><dt>Snapshot rows</dt><dd>{formatCount(snapshot.rowCount)}</dd></div>
-        <div><dt>Source updated</dt><dd><time dateTime={snapshot.sourceUpdatedAt}>{formatDate(snapshot.sourceUpdatedAt)}</time></dd></div>
-        <div><dt>Snapshot collected</dt><dd><time dateTime={snapshot.fetchedAt}>{formatDate(snapshot.fetchedAt)}</time></dd></div>
-      </dl>
-      <a className="source-link" href={source.portalUrl}>View dataset source <ArrowUpRight size={15} aria-hidden="true" /></a>
-      <details className="coverage">
-        <summary>Coverage and limitations <ChevronDown size={15} aria-hidden="true" /></summary>
-        <ul>{manifest.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
-        <a className="source-link" href={source.resourceUrl}>Original CSV <ArrowUpRight size={15} aria-hidden="true" /></a>
-        {manifest.geo?.formerMunicipalities && <a className="source-link" href={manifest.geo.formerMunicipalities.portalUrl}>Former municipality boundaries <ArrowUpRight size={15} aria-hidden="true" /></a>}
-        <a className="licence" href={source.licenceUrl}>{source.attribution}</a>
-      </details>
-    </div>
-  );
-}
-
-function DatasetPanel({ manifests, activeId, onSelect }: {
-  manifests: DatasetManifest[]; activeId: string; onSelect: (id: string) => void;
-}) {
-  const [term, setTerm] = useState('');
-  const catalogue = useMemo(() => createCatalogue(manifests), [manifests]);
-  const matches = catalogue.search(term);
   return (
     <aside className="dataset-panel" aria-labelledby="dataset-heading">
       <div className="panel-heading">
         <Database size={16} aria-hidden="true" />
         <h2 id="dataset-heading" tabIndex={-1}>Datasets</h2>
       </div>
-      <label className="dataset-search">
-        <span className="sr-only">Search datasets</span>
-        <Search size={16} aria-hidden="true" />
-        <input type="search" value={term} onChange={(event) => setTerm(event.target.value)} placeholder="Search datasets" maxLength={120} />
-      </label>
-      <div className="sr-only" role="status">{matches.length > 0 && term.trim()
-        ? `${matches.length} matching ${matches.length === 1 ? 'dataset' : 'datasets'}` : ''}</div>
-      {matches.length ? (
-        <ul className="dataset-list">
-          {matches.map((manifest) => (
-            <li key={manifest.id}>
-              <button className="dataset-choice" type="button" aria-pressed={manifest.id === activeId} onClick={() => onSelect(manifest.id)}>
-                <span className="dataset-icon"><Database size={17} aria-hidden="true" /></span>
-                {manifest.title}
-              </button>
-              {manifest.id === activeId && <DatasetDetails manifest={manifest} />}
-            </li>
-          ))}
-        </ul>
-      ) : <p className="dataset-empty" role="status">No datasets match this search.</p>}
+      <div className="dataset-content">
+        <h3>{manifest.title}</h3>
+        <p>{manifest.description}</p>
+        <dl className="dataset-meta">
+          <div><dt>Snapshot rows</dt><dd>{formatCount(snapshot.rowCount)}</dd></div>
+          <div><dt>Source updated</dt><dd><time dateTime={snapshot.sourceUpdatedAt}>{formatDate(snapshot.sourceUpdatedAt)}</time></dd></div>
+          <div><dt>Snapshot collected</dt><dd><time dateTime={snapshot.fetchedAt}>{formatDate(snapshot.fetchedAt)}</time></dd></div>
+        </dl>
+        <a className="source-link" href={source.portalUrl}>View dataset source <ArrowUpRight size={15} aria-hidden="true" /></a>
+        <details className="coverage">
+          <summary>Coverage and limitations <ChevronDown size={15} aria-hidden="true" /></summary>
+          <ul>{manifest.limitations.map((limitation) => <li key={limitation}>{limitation}</li>)}</ul>
+          <a className="source-link" href={source.resourceUrl}>Original CSV <ArrowUpRight size={15} aria-hidden="true" /></a>
+          {manifest.geo?.formerMunicipalities && <a className="source-link" href={manifest.geo.formerMunicipalities.portalUrl}>Former municipality boundaries <ArrowUpRight size={15} aria-hidden="true" /></a>}
+          <a className="licence" href={source.licenceUrl}>{source.attribution}</a>
+        </details>
+      </div>
     </aside>
   );
 }
 
-type Request = { plan: QueryPlan; exampleId?: string; aiQuestion?: string; cancelled?: boolean };
+type Request = {
+  plan: QueryPlan; exampleId?: string; question?: string; followsQuestion?: string;
+  origin?: 'AI-generated query' | 'Area comparison' | 'Record count' | 'Follow-up query'; cancelled?: boolean;
+};
+type Turn = { id: number; question: string; stage: 'planning' | 'result' | 'message'; title?: string; message?: string };
 
 function DatasetWorkspace({ manifest, ai }: { manifest: DatasetManifest; ai: LocalAi }) {
   const first = manifest.examples[0];
+  const firstComparison = manifest.examples.find(({ plan }) => plan.compareValues);
   const [request, setRequest] = useState<Request>({ plan: first.plan, exampleId: first.id });
   const [outcome, setOutcome] = useState<{ request: Request; state: QueryState }>();
   const [editor, setEditor] = useState({ plan: first.plan, revision: 0 });
+  const [draft, setDraft] = useState('');
+  const [turn, setTurn] = useState<Turn>();
   const builder = useRef<HTMLDetailsElement>(null);
   const action = useRef(0);
   const query: QueryState = request.cancelled ? { status: 'cancelled' }
     : outcome?.request === request ? outcome.state : { status: 'loading' };
+  const answered = turn?.stage === 'result' && query.status === 'ready' ? query.result : undefined;
+  const resultQuestion = request.question ?? manifest.examples.find(({ id }) => id === request.exampleId)?.question;
+  const listQuestion = 'Which ones?';
+  const listMatches = answered && answered.matchedRecords > 0n && answered.plan.metrics.length === 1 && answered.plan.groupBy.length === 0
+    ? recordFollowUp(manifest, listQuestion, answered.plan) : undefined;
 
   useEffect(() => {
     if (request.cancelled) return;
@@ -93,7 +77,7 @@ function DatasetWorkspace({ manifest, ai }: { manifest: DatasetManifest; ai: Loc
         if (!controller.signal.aborted) setOutcome({ request, state: { status: 'ready', result } });
       } catch (error) {
         if (controller.signal.aborted) return;
-        if (import.meta.env.DEV && !request.aiQuestion) console.error(error);
+        if (import.meta.env.DEV && !request.question) console.error(error);
         setOutcome({ request, state: { status: 'error' } });
       }
     }
@@ -102,16 +86,46 @@ function DatasetWorkspace({ manifest, ai }: { manifest: DatasetManifest; ai: Loc
   }, [manifest, request]);
 
   function runQuery(next: Request) {
-    action.current += 1;
+    const question = next.question ?? manifest.examples.find(({ id }) => id === next.exampleId)?.question ?? 'Manual query';
+    setTurn({ id: ++action.current, question, stage: 'result' });
+    setDraft(question === 'Manual query' ? '' : question);
     setRequest(next);
   }
 
-  async function ask(question: string) {
+  function runExample({ id, plan }: DatasetManifest['examples'][number]) {
+    runQuery({ exampleId: id, plan });
+    setEditor(({ revision }) => ({ plan, revision: revision + 1 }));
+  }
+
+  async function ask(question: string, direct?: QueryResponse, followsPrevious = false) {
     const revision = ++action.current;
-    const response = await ai.ask(manifest, question);
-    if (revision !== action.current) return;
-    if (response.kind === 'query') setRequest({ plan: response, aiQuestion: question });
-    return response;
+    setTurn({ id: revision, question, stage: 'planning' });
+    try {
+      const response = direct ?? await ai.ask(manifest, question);
+      if (revision !== action.current) return;
+      if (response.kind === 'query') {
+        const followsQuestion = followsPrevious ? request.followsQuestion ?? resultQuestion ?? 'Manual query' : undefined;
+        const origin = followsQuestion ? 'Follow-up query'
+          : direct ? (response.compareValues ? 'Area comparison' : 'Record count') : 'AI-generated query';
+        setRequest({ plan: response, question, origin, followsQuestion });
+        setTurn({ id: revision, question, stage: 'result' });
+      } else {
+        setTurn({ id: revision, question, stage: 'message', title: response.kind === 'clarification' ? 'Clarify your question.' : 'Outside this dataset.',
+          message: response.kind === 'clarification' ? response.message : response.reason });
+      }
+    } catch (error) {
+      if (revision !== action.current) return;
+      setTurn({ id: revision, question, stage: 'message', title: 'Question interrupted',
+        message: error instanceof LocalAiError && error.code === 'invalid-plan' ? 'The model could not prepare a valid query. Try different wording or use the query builder.' : 'Try asking again or choose a suggested question.' });
+    }
+  }
+
+  function newQuestion() {
+    ++action.current;
+    setTurn(undefined);
+    setDraft('');
+    setRequest({ plan: first.plan, exampleId: first.id });
+    setEditor(({ revision }) => ({ plan: first.plan, revision: revision + 1 }));
   }
 
   function edit(plan: QueryPlan) {
@@ -122,29 +136,42 @@ function DatasetWorkspace({ manifest, ai }: { manifest: DatasetManifest; ai: Loc
     }
   }
 
+  const results = <QueryResults state={query} manifest={manifest} inConversation={Boolean(turn)}
+    origin={request.origin ?? (request.exampleId ? 'Example query' : 'Manual query')}
+    question={resultQuestion} followsQuestion={request.followsQuestion}
+    onListMatches={listMatches?.kind === 'query' ? () => {
+      setDraft(listQuestion);
+      void ask(listQuestion, listMatches, true);
+    } : undefined}
+    onCancel={() => setRequest({ ...request, cancelled: true })}
+    onRetry={() => setRequest({ ...request, cancelled: false })} onEdit={() => edit(request.plan)} />;
+
   return (
     <>
-      <section className="intro" aria-labelledby="intro-title">
+      <section className={turn ? 'intro chat-open' : 'intro'} aria-labelledby="intro-title">
         <div className="intro-copy">
           <div className="privacy-note"><LockKeyhole size={15} aria-hidden="true" /> AI without datacenters</div>
           <h1 id="intro-title">Ask AI about <span>Toronto’s open data.</span></h1>
           <p>Explore Toronto’s parks and recreation data. Your device runs the model and keeps your questions local.</p>
-          <a className="mobile-datasets" href="#dataset-heading">Find datasets <ArrowRight size={15} aria-hidden="true" /></a>
+          <a className="mobile-datasets" href="#dataset-heading">Dataset details <ArrowRight size={15} aria-hidden="true" /></a>
         </div>
-        <LocalAiPanel ai={ai} onAsk={ask} />
+        <LocalAiPanel ai={ai} manifest={manifest} question={draft} previousPlan={answered?.plan} followUpReady={Boolean(answered && request.followsQuestion)}
+          onChange={setDraft} onAsk={ask} onExample={runExample} turnId={turn?.id} onNew={newQuestion}>
+          {turn?.stage === 'result' ? results : turn?.stage === 'message' ? (
+            <div className="chat-message" role="status"><p className="turn-question">{turn.question}</p><strong>{turn.title}</strong><p>{turn.message}</p></div>
+          ) : turn && <p className="chat-message" role="status">Preparing your answer…</p>}
+        </LocalAiPanel>
       </section>
       <div className="main-column">
         <HowAndWhy />
         <section className="examples" aria-labelledby="examples-heading">
           <h2 id="examples-heading">Try an example</h2>
           <div className="example-grid">
-            {manifest.examples.map(({ id, question, plan }) => {
+            {manifest.examples.filter((example, index) => index < 5 || example === firstComparison).map((example) => {
+              const { id, question, plan } = example;
               const Icon = plan.groupBy.length ? ChartNoAxesColumn : plan.metrics.length ? Hash : ListFilter;
               return (
-                <button key={id} type="button" className="example" aria-pressed={request.exampleId === id} onClick={() => {
-                  runQuery({ exampleId: id, plan });
-                  setEditor(({ revision }) => ({ plan, revision: revision + 1 }));
-                }}>
+                <button key={id} type="button" className="example" aria-pressed={request.exampleId === id} onClick={() => runExample(example)}>
                   <span className="example-icon"><Icon size={19} aria-hidden="true" /></span>
                   <span>{question}</span>
                   <ArrowRight size={16} className="example-arrow" aria-hidden="true" />
@@ -161,23 +188,17 @@ function DatasetWorkspace({ manifest, ai }: { manifest: DatasetManifest; ai: Loc
           </summary>
           <QueryBuilder key={editor.revision} manifest={manifest} initial={editor.plan} onRun={(plan) => runQuery({ plan })} />
         </details>
-        <QueryResults state={query} manifest={manifest}
-          origin={request.aiQuestion ? 'AI-generated query' : request.exampleId ? 'Example query' : 'Manual query'}
-          question={request.aiQuestion ?? manifest.examples.find(({ id }) => id === request.exampleId)?.question}
-          onCancel={() => runQuery({ ...request, cancelled: true })}
-          onRetry={() => runQuery({ ...request, cancelled: false })} onEdit={() => edit(request.plan)} />
+        {!turn && results}
       </div>
     </>
   );
 }
 
-function Workspace({ manifests, ai }: { manifests: DatasetManifest[]; ai: LocalAi }) {
-  const [activeId, setActiveId] = useState(manifests[0].id);
-  const manifest = manifests.find(({ id }) => id === activeId)!;
+function Workspace({ manifest, ai }: { manifest: DatasetManifest; ai: LocalAi }) {
   return (
     <main id="main-content" className="workspace shell" tabIndex={-1}>
       <DatasetWorkspace key={manifest.id} manifest={manifest} ai={ai} />
-      <DatasetPanel manifests={manifests} activeId={activeId} onSelect={setActiveId} />
+      <DatasetPanel manifest={manifest} />
     </main>
   );
 }
@@ -196,7 +217,7 @@ export function App() {
         const response = await fetch('/data/manifest.json', { signal: abort.signal, redirect: 'error' });
         if (!response.ok) throw new Error('The dataset manifest is unavailable.');
         const manifest = manifestSchema.parse(await response.json());
-        if (current) setState({ status: 'ready', manifests: [manifest] });
+        if (current) setState({ status: 'ready', manifest });
       } catch (error) {
         if (!current) return;
         if (import.meta.env.DEV) console.error(error);
@@ -230,7 +251,7 @@ export function App() {
         </div>
       </header>
 
-      {state.status === 'ready' ? <Workspace manifests={state.manifests} ai={ai} /> : (
+      {state.status === 'ready' ? <Workspace manifest={state.manifest} ai={ai} /> : (
         <main className="shell startup" id="main-content" tabIndex={-1}>
           <h1>Ask AI about Toronto’s open data.</h1>
           {state.status === 'loading' ? <p role="status">Loading the Toronto dataset…</p> : (

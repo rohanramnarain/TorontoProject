@@ -83,7 +83,7 @@ export const manifestSchema = z.strictObject({
     id: slug,
     question: z.string().min(1),
     plan: queryPlanSchema,
-  })).min(1).max(8),
+  })).min(1).max(32),
   limitations: z.array(z.string().min(1)).min(1),
 }).superRefine((manifest, ctx) => {
   const columns = new Map(manifest.columns.map((field) => [field.name, field]));

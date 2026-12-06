@@ -1,5 +1,51 @@
 # OpenData Local build status
 
+## Simplified Datasets panel
+
+December 5, 2026. The Datasets panel displays the Toronto snapshot, source and coverage directly. The dataset search and its client-side index were removed. The build, 84 unit tests and 17 standard browser tests passed. Two hosted checks confirmed the source links and mobile navigation. [Firebase preview](https://opendata-local-toronto--follow-up-questions-6i9s7e9v.web.app)
+
+## Suggested questions run on selection
+
+December 5, 2026. Selecting a suggested question runs it immediately and moves focus to the reply. The question stays in the composer for edits or follow-ups. All 19 suggestions ran on selection and matched independent Toronto CSV calculations in the hosted mobile browser. The build, 85 unit tests, 17 standard browser tests and six hosted browser tests passed. [Firebase preview](https://opendata-local-toronto--follow-up-questions-6i9s7e9v.web.app)
+
+## Follow-up questions
+
+December 5, 2026. After a count, “Which ones?” and **Show names and addresses** open a list using the previous answer’s validated filters. A follow-up to a list keeps its order and row limit. **New question** clears the context. A request after a grouped answer asks the user to specify the group. The follow-up runs in DuckDB-Wasm without a model download. [Firebase preview](https://opendata-local-toronto--follow-up-questions-6i9s7e9v.web.app)
+
+All 25 names and addresses from the Scarborough tennis-or-pickleball example matched independent calculations from the verified Toronto CSV. The hosted phone test opened the list with its first row in view and logged only same-origin requests with WebGPU disabled. The build, 85 unit tests, 17 standard browser tests and six hosted browser tests passed. The preview expires December 12.
+
+## Production release of expanded questions
+
+December 5, 2026. Firebase Hosting promoted the verified `parks-by-area` preview to the live channel on `opendata-local-toronto`. Chrome confirmed that the production homepage matched the preview and that the production facility CSV matched the verified snapshot checksum. [Live OpenData Local](https://opendata-local-toronto.web.app)
+
+Both typed questions on production matched independent counts from the CSV. At phone width, Scarborough returned **25 park records** listing either tennis or pickleball courts. At desktop width, the playground comparison returned **237 in North York and 185 in Scarborough**, a difference of **52**.
+
+## Expanded questions and inline replies
+
+December 5, 2026. Typed questions can count parks, community centres, civic centres or all facility records across Toronto or in one of its six former municipalities. A count can require one listed amenity, both of two amenities, or either of them. Comparisons show the two area counts and the difference. These questions work on-device before opting into the model. A mixed request such as “Count parks in York with either a playground or a zipline” asks for clarification. [Firebase preview](https://opendata-local-toronto--parks-by-area-abzcn4ef.web.app)
+
+All **1,675** data checks matched independent calculations from the Toronto snapshot. The suite executes 700 combinations of geographic scope, facility type and amenity, 375 park comparisons across every pair of former municipalities, and 600 citywide park counts covering every pair of listed amenities under both AND and inclusive OR. The build verified the snapshot checksum and all 1,805 facility records. All 79 unit tests and 15 standard browser tests passed.
+
+The submitted question, answer and supporting table appear together in **Ask Toronto**. Browser tests at 360 and 1,280 pixels verified that the numeric answer is fully in view on submission, the reply receives keyboard focus, and **New question** returns focus to an empty composer.
+
+On the hosted preview, all 19 suggested questions matched their CSV reference with WebGPU disabled. With the cached local model enabled, 36 of 36 typed questions returned their expected outcome. Of these, 28 returned data and eight clarified the request or explained a dataset limitation. Chrome recorded two same-origin GETs during the questions, both without a query string or body. This measures accuracy for the tested wording and the December 1 snapshot. The release is on the preview channel through December 12. [Try the verified preview](https://opendata-local-toronto--parks-by-area-abzcn4ef.web.app)
+
+## Side-by-side area comparisons
+
+December 5, 2026. The preview can compare facility counts in two named former municipalities using the same Toronto inventory. Typed area comparisons and all 19 suggested questions run without a model download. Results display each count, the difference or a tie, the source and the bound SQL. The manual query builder can change either area and apply amenity filters. [Firebase preview](https://opendata-local-toronto--parks-by-area-abzcn4ef.web.app)
+
+An exhaustive check translated and executed a typed park comparison for each of the 15 area pairs and all 25 published amenities in DuckDB-Wasm. All **375** comparisons returned the same two rows, order, counts and matching-record total as independent CSV calculations. This included 49 comparisons with one zero, 53 with two zeros and 19 nonzero ties. North York had 237 park records listing a playground and Scarborough had 185, a difference of 52. [Toronto facility inventory](https://open.toronto.ca/dataset/parks-and-recreation-facilities/)
+
+The production build, 66 unit tests and 13 standard browser tests passed. The phone-sized browser test edited both a preset and a typed comparison, checked the zero-result chart, and confirmed that an unknown municipality prompted clarification.
+
+## Suggested questions
+
+December 5, 2026. **Suggested questions** fills the editable **Ask Toronto** field with one of 16 questions. Selecting a suggestion waits for **Ask**. Each preset runs a validated DuckDB query on the local snapshot, including on devices without WebGPU. Editing the question to custom wording uses the opt-in local AI. The picker covers all six former municipalities, facility types, individual and combined amenities, blank lists, and alphabetical records with addresses. [Firebase preview](https://opendata-local-toronto--parks-by-area-abzcn4ef.web.app)
+
+All 16 preset answers passed in the hosted browser at a 360-pixel width with WebGPU disabled. Reference calculations use the question wording and read the snapshot CSV independently of each application query. Checks cover counts, all displayed names and addresses, grouped counts and matching-record totals. The question picker and preset queries made no off-site requests. The build also verifies that the published question library matches the data refresh script.
+
+All 24 typed-question checks passed on the final preview with local AI enabled. Nineteen returned data matching the Toronto CSV and five clarified or declined a question. An earlier pass exposed a list returned for an explicit count and a refusal to count blank amenity fields. After correction, editing the East York washroom preset to ask about playgrounds returned 25 park records, and asking for blank amenity fields returned 643 facility records. All 57 unit tests, 12 standard browser tests and the production build passed. This release is on the preview channel.
+
 ## Former municipalities and either/or amenities
 
 December 5, 2026. The Firebase preview supports questions, example buttons and manual filters for Toronto’s six former municipalities. **Includes any of** counts each facility once when it lists one or more selected amenities. Users can combine this with a former municipality or use separate amenity filters to require both courts. The preview expires December 12. Production currently serves the earlier accuracy release. [Try the preview](https://opendata-local-toronto--parks-by-area-abzcn4ef.web.app)

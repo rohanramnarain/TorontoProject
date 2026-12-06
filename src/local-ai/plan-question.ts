@@ -1,3 +1,5 @@
+import { areaComparison } from '../core/area-comparison';
+import { recognizeItems, words } from '../core/question-terms';
 import { z } from 'zod';
 import type { DatasetManifest } from '../core/manifest';
 import {
@@ -30,29 +32,8 @@ const objectRule = (properties: Grammar, required = Object.keys(properties)) => 
   type: 'object', properties, required, additionalProperties: false,
 });
 
-function words(value: string) {
-  const normalized = value.normalize('NFKD').toLowerCase().replace(/\p{M}/gu, '').match(/[a-z0-9]+/g) ?? [];
-  return ` ${normalized.map((word) => {
-    const singular = word.length > 3 && word.endsWith('s') && !word.endsWith('ss') ? word.slice(0, -1) : word;
-    return singular === 'center' ? 'centre' : singular;
-  }).join(' ')} `;
-}
-
 function namesValue(value: string, questionWords: string) {
   return value.split('/').some((phrase) => questionWords.includes(words(phrase)));
-}
-
-// Replace full names before short aliases so "North York" and "table tennis" each match once.
-function recognizeItems(questionWords: string, values: string[], shortCourts = false) {
-  const aliases = values.flatMap((value, index) => {
-    const phrases = value.split('/');
-    if (shortCourts && /^\w+ Court$/.test(value)) phrases.push(value.split(' ')[0]);
-    return phrases.map((phrase) => ({ term: words(phrase), index }));
-  }).sort((a, b) => b.term.length - a.term.length);
-  let marked = questionWords;
-  for (const { term, index } of aliases) marked = marked.replaceAll(term, ` @${index} `);
-  const named = [...new Set([...marked.matchAll(/@(\d+)/g)].map((match) => values[Number(match[1])]))];
-  return { marked, named };
 }
 
 function queryHints(manifest: DatasetManifest, question: string) {
@@ -86,10 +67,12 @@ function queryHints(manifest: DatasetManifest, question: string) {
   const freeFields = manifest.columns.filter((column) => !column.values && (namesField(column) ||
     (locationPhrase && column.type === 'string' && column.name !== manifest.primaryKey)));
   const nullFields = manifest.columns.filter((column) => (column.nullable || column.isList) && (missingPhrase || namesField(column)));
+  const countMeasure = manifest.measures.find(({ operation }) => operation === 'count');
+  const asksForCount = manifest.measures.length === 1 && Boolean(countMeasure) && /^(?:how many|count)\b/i.test(question);
   const reference = /\b(?:those|them|these|that one|this one|it)\b/i.test(question);
   const namesSubject = [...values.values()].some((values) => values?.length) || manifest.columns.some(namesField) ||
     manifest.tags.some((tag) => questionWords.includes(words(tag))) || locationPhrase;
-  return { questionWords, values, freeFields, nullFields, groupBy, rank, municipalities, amenities, unresolved: reference && !namesSubject,
+  return { questionWords, values, freeFields, nullFields, groupBy, rank, asksForCount, countMeasure, municipalities, amenities, unresolved: reference && !namesSubject,
     limit: limit && limit >= 1 && limit <= maxRows ? limit : undefined };
 }
 
@@ -192,7 +175,8 @@ function makePrompt(manifest: DatasetManifest, options: ReturnType<typeof queryH
     ...(column.aliases ? { aliases: column.aliases } : {}),
     ...(column.groupable ? { groupable: true } : {}),
   }));
-  const examples = manifest.examples.map(({ question, plan }) => {
+  // Keep the on-device model prompt bounded as the selectable question library grows.
+  const examples = manifest.examples.slice(0, 5).map(({ question, plan }) => {
     const metric = plan.metrics[0];
     const sort = plan.sort[0];
     const example: Draft = {
@@ -284,8 +268,11 @@ function parseResponse(manifest: DatasetManifest, content: string, options: Retu
     if (response.kind === 'query') throw new Error('Use the compact query plan.');
     return response;
   }
-  const draft = draftSchema.parse(object);
-  const summary = draft.mode === 'summary' || Boolean(options.rank);
+  return hydrateQuery(manifest, draftSchema.parse(object), options);
+}
+
+function hydrateQuery(manifest: DatasetManifest, draft: Draft, options: ReturnType<typeof queryHints>) {
+  const summary = draft.mode === 'summary' || Boolean(options.rank) || options.asksForCount;
   if (!summary && (draft.groupBy || draft.measureId)) throw new Error('Use summary mode for grouping and measures.');
   const groupBy = options.rank?.field ?? (summary ? options.groupBy : undefined) ?? draft.groupBy;
   // Map the model's fixed metric sort name to a collision-free SQL result field.
@@ -298,7 +285,7 @@ function parseResponse(manifest: DatasetManifest, content: string, options: Retu
     kind: 'query', datasetId: manifest.id,
     select: summary ? [] : draft.select ?? manifest.defaultColumns,
     groupBy: groupBy ? [groupBy] : [],
-    metrics: summary ? [{ measureId: draft.measureId ?? manifest.measures[0].id, alias }] : [],
+    metrics: summary ? [{ measureId: (options.asksForCount ? options.countMeasure?.id : undefined) ?? draft.measureId ?? manifest.measures[0].id, alias }] : [],
     filters: scopedFilters(manifest, draft, options),
     sort, limit: options.limit ?? (options.rank ? 1 : draft.limit) ?? 20, visualization: draft.visualization ?? 'table',
   });
@@ -306,10 +293,26 @@ function parseResponse(manifest: DatasetManifest, content: string, options: Retu
 
 export class InvalidModelPlan extends Error {}
 
+// An unqualified count of records with a missing field has a complete, unambiguous plan.
+function blankFieldCount(manifest: DatasetManifest, question: string, options: ReturnType<typeof queryHints>) {
+  const match = /^(?:how many|count) (records|facilities|facility records) (?:have|with) (?:a |an )?(?:blank|empty|missing) ([a-z ]+?)(?: field| column)?[?.!]?$/i.exec(question);
+  if (!match || !options.countMeasure) return;
+  if (match[1].toLowerCase() !== 'records' && manifest.recordLabel !== 'facility records') return;
+  const field = options.nullFields.find((column) =>
+    [column.name, column.label, ...(column.aliases ?? [])].some((label) => words(label) === words(match[2])));
+  if (!field) return;
+  return hydrateQuery(manifest, { kind: 'query', mode: 'summary', measureId: options.countMeasure.id,
+    filters: [{ field: field.name, op: 'is_null' }] }, options);
+}
+
 export async function planQuestion(manifest: DatasetManifest, question: string, complete: Completion): Promise<QueryResponse> {
   const userQuestion = question.trim();
   if (!userQuestion.length || userQuestion.length > maxQuestionLength) throw new InvalidModelPlan();
+  const comparison = areaComparison(manifest, userQuestion);
+  if (comparison) return comparison;
   const options = queryHints(manifest, userQuestion);
+  const blankCount = blankFieldCount(manifest, userQuestion, options);
+  if (blankCount) return blankCount;
   if (options.unresolved) {
     return { kind: 'clarification', message: 'Which records or group should I look up?' };
   }

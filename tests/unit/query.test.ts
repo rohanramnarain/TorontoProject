@@ -1,13 +1,16 @@
 import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
+import { parse } from 'csv-parse/sync';
 import * as duckdb from '@duckdb/duckdb-wasm/blocking';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { createCatalogue } from '../../src/core/catalogue';
 import { compileQuery, resultFields, tableName } from '../../src/core/compile-query';
 import { resultCsv } from '../../src/core/export-csv';
 import { manifestSchema } from '../../src/core/manifest';
-import { queryResponseSchema, type QueryPlan } from '../../src/core/query-schema';
+import { maxRows, queryResponseSchema, type QueryPlan } from '../../src/core/query-schema';
 import { validatePlan } from '../../src/core/validate-plan';
+import { planQuestion } from '../../src/local-ai/plan-question';
+import { recordCountQuestion } from '../../src/core/record-count';
+import { recordFollowUp } from '../../src/core/record-follow-up';
 
 const real = manifestSchema.parse(JSON.parse(readFileSync(new URL('../../public/data/manifest.json', import.meta.url), 'utf8')));
 const base: QueryPlan = {
@@ -39,6 +42,8 @@ const fixture = manifestSchema.parse({
 });
 
 let connection: duckdb.DuckDBConnection;
+let toronto: duckdb.DuckDBConnection;
+const csv = readFileSync(new URL('../../public' + real.snapshot.assetPath, import.meta.url));
 beforeAll(async () => {
   const resolve = createRequire(import.meta.url).resolve;
   const eh = {
@@ -49,6 +54,9 @@ beforeAll(async () => {
   await db.instantiate();
   db.open({ maximumThreads: 1, query: { castBigIntToDouble: false } });
   connection = db.connect();
+  db.registerFileBuffer('toronto.csv', csv);
+  toronto = db.connect();
+  toronto.query(`CREATE TEMP TABLE ${tableName} AS SELECT * FROM read_csv('toronto.csv', header = true, all_varchar = true)`);
   connection.query(`
     CREATE TABLE ${tableName} (bucket VARCHAR, category VARCHAR, day DATE, requests BIGINT, score DOUBLE, active BOOLEAN, detail VARCHAR);
     INSERT INTO ${tableName} VALUES
@@ -59,7 +67,7 @@ beforeAll(async () => {
       ('e', 'Precision', '2025-02-02', 9007199254740993, 0, false, 'An exact integer');
   `);
 });
-afterAll(() => connection?.close());
+afterAll(() => { connection?.close(); toronto?.close(); });
 
 function run(override: Partial<QueryPlan>) {
   const compiled = compileQuery(fixture, { ...base, ...override });
@@ -110,6 +118,139 @@ it('requires a bounded list of text values for an inclusive amenity filter', () 
   const query = compileQuery(real, plan);
   expect(query.values).toEqual(['Park', 'Tennis Court', 'Pickleball Court', plan.limit]);
   expect(query.sql).not.toContain('Tennis Court');
+});
+
+it('compares every area pair for every published amenity against the real CSV, including zeros and ties', async () => {
+  const places = real.columns.find(({ name }) => name === 'former_municipality')!.values!;
+  const amenities = real.columns.find(({ name }) => name === 'amenities')!.values!;
+  const records: { former_municipality: string; amenities: string; facility_type: string }[] = parse(csv, { columns: true });
+  for (const amenity of amenities) {
+    const matches = records.filter((r) => r.facility_type === 'Park' && r.amenities.split(', ').includes(amenity));
+    for (const [index, first] of places.entries()) {
+      for (const second of places.slice(index + 1)) {
+        const question = `Compare parks with ${amenity} in ${first} and ${second}.`;
+        const plan = await planQuestion(real, question, async () => { throw new Error(question); });
+        const query = compileQuery(real, plan);
+        const statement = toronto.prepare(query.sql);
+        try {
+          const rows = statement.query(...query.values).toArray().map((row) => row.toJSON());
+          const counts = [first, second].map((area) => ({ area, n: matches.filter((r) => r.former_municipality === area).length }));
+          counts.sort((a, b) => b.n - a.n || a.area.localeCompare(b.area, 'en'));
+          expect(rows, question).toEqual(counts.map(({ area, n }) => ({
+            former_municipality: area, total: BigInt(n), [resultFields.total]: 2n,
+            [resultFields.matched]: BigInt(counts[0].n + counts[1].n),
+          })));
+        } finally {
+          statement.close();
+        }
+      }
+    }
+  }
+}, 30_000);
+
+it('limits comparisons to two distinct published values and one grouped count', () => {
+  const plan = real.examples.find(({ plan }) => plan.compareValues)!.plan;
+  for (const change of [
+    { compareValues: ['York', 'York'] }, { compareValues: ['York', 'Ottawa'] }, { compareValues: ['York'] },
+    { groupBy: [] }, { metrics: [] }, { limit: 1 }, { filters: [{ field: 'former_municipality', op: 'eq', value: 'York' }] },
+  ]) expect(() => validatePlan(real, { ...plan, ...change })).toThrow();
+});
+
+it('verifies supported record counts for every municipality, citywide, every amenity and every facility type against the Toronto CSV', () => {
+  const records: { facility_type: string; former_municipality: string; amenities: string }[] = parse(csv, { columns: true });
+  const options = (field: string) => real.columns.find(({ name }) => name === field)!.values!;
+  for (const place of ['Toronto', ...options('former_municipality')]) {
+    for (const amenity of options('amenities')) {
+      for (const type of ['facilities', ...options('facility_type')]) {
+        const subject = type === 'facilities' ? type : type + 's';
+        const question = `How many ${subject} in ${place} list ${amenity}?`;
+        const plan = recordCountQuestion(real, question);
+        expect(plan, question).toBeDefined();
+        const query = compileQuery(real, plan);
+        const statement = toronto.prepare(query.sql);
+        try {
+          const expected = records.filter((r) => (type === 'facilities' || r.facility_type === type) &&
+            (place === 'Toronto' || r.former_municipality === place) && r.amenities.split(', ').includes(amenity)).length;
+          expect(statement.query(...query.values).toArray()[0].toJSON().total, question).toBe(BigInt(expected));
+        } finally {
+          statement.close();
+        }
+      }
+    }
+  }
+}, 30_000);
+
+it('counts every pair of published amenities in Toronto parks using both inclusive OR and AND', () => {
+  const amenities = real.columns.find(({ name }) => name === 'amenities')!.values!;
+  const records: { facility_type: string; amenities: string }[] = parse(csv, { columns: true });
+  const parkLists = records.filter((record) => record.facility_type === 'Park')
+    .map((record) => new Set(record.amenities.split(', ')));
+  for (const [index, first] of amenities.entries()) {
+    for (const second of amenities.slice(index + 1)) {
+      for (const either of [true, false]) {
+        const condition = either ? `either ${first} or ${second}` : `both ${first} and ${second}`;
+        const question = `How many parks list ${condition}?`;
+        const query = compileQuery(real, recordCountQuestion(real, question));
+        const expected = parkLists.filter((list) => either ? list.has(first) || list.has(second) : list.has(first) && list.has(second)).length;
+        const statement = toronto.prepare(query.sql);
+        try {
+          expect(statement.query(...query.values).toArray()[0].toJSON().total, question).toBe(BigInt(expected));
+        } finally {
+          statement.close();
+        }
+      }
+    }
+  }
+}, 30_000);
+
+it.each([
+  ['Count parks with either tennis or pickleball courts in Scarborough.', 'has_any', ['Tennis Court', 'Pickleball Court']],
+  ['How many parks in Scarborough list both a playground and a washroom?', 'has_item', 'Washroom'],
+])('keeps both requested amenity conditions for %s', (question, op, value) => {
+  const plan = recordCountQuestion(real, question);
+  expect(plan?.kind === 'query' && plan.filters.at(-1)).toMatchObject({ op, value });
+});
+
+it.each([
+  'Count parks near North York with playgrounds.', 'Count parks in York with playgrounds open tonight.',
+  'How many North York parks have no washrooms?',
+  'How many beach parks in Old Toronto are accessible?', 'Count parks per capita in Scarborough.',
+])('does not translate a partial count question for %s', (question) => {
+  expect(recordCountQuestion(real, question)).toBeUndefined();
+});
+
+it.each(['Count parks with a tennis court or a zipline.', 'Count parks with both tennis or pickleball courts.'])(
+  'clarifies an incomplete or contradictory amenity count for %s', (question) => {
+    expect(recordCountQuestion(real, question)?.kind).toBe('clarification');
+  });
+
+describe('record follow-ups', () => {
+  const count = real.examples.find(({ id }) => id === 'scarborough-courts')!.plan;
+
+  it.each(['Which ones?', 'Could you show me which ones?', 'List them with their addresses.', 'What are their addresses?'])(
+    'keeps the count filters and lists names and addresses for %s', (question) => {
+      expect(recordFollowUp(real, question, count)).toMatchObject({
+        kind: 'query', filters: count.filters, select: ['asset_name', 'address'],
+        metrics: [], groupBy: [], sort: [{ field: 'asset_name', direction: 'asc' }], limit: maxRows,
+      });
+    },
+  );
+
+  it('preserves the original row order and limit when adding names and addresses to a list', () => {
+    const sort = [{ field: 'asset_id', direction: 'desc' }] as const;
+    const previous = validatePlan(real, { ...count, select: ['asset_id'], metrics: [], sort, limit: 5 });
+    expect(recordFollowUp(real, 'What are their names and addresses?', previous)).toMatchObject({
+      kind: 'query', select: ['asset_name', 'address', 'asset_id'], filters: previous.filters, sort, limit: 5,
+    });
+  });
+
+  it('asks for clarification for missing context, multiple groups, or an added qualifier', () => {
+    const grouped = real.examples.find(({ id }) => id === 'compare-courts')!.plan;
+    expect(recordFollowUp(real, 'Which ones?')?.kind).toBe('clarification');
+    expect(recordFollowUp(real, 'Which ones?', grouped)?.kind).toBe('clarification');
+    expect(recordFollowUp(real, 'Which ones in North York?', count)?.kind).toBe('clarification');
+    expect(recordFollowUp(real, 'How many North York parks have washrooms?', count)).toBeUndefined();
+  });
 });
 
 describe('compiled SQL on DuckDB-Wasm', () => {
@@ -172,12 +313,6 @@ describe('compiled SQL on DuckDB-Wasm', () => {
     expect(run({ select: [], metrics, filters: [{ field: 'day', op: 'lte', value: '2025-02-01' }] }))
       .toMatchObject([{ mean: (2.5 + 7.5 - 3.5) / 3, minimum: -3.5, maximum: 7.5 }]);
   });
-});
-
-it('finds datasets by title, field aliases and verified amenity names', () => {
-  const catalogue = createCatalogue([real]);
-  for (const search of ['', 'parks', 'equipm', 'dog off-leash']) expect(catalogue.search(search)).toEqual([real]);
-  expect(catalogue.search('garbage collection')).toEqual([]);
 });
 
 it('quotes exported text and neutralizes spreadsheet formula prefixes while preserving true numbers', () => {

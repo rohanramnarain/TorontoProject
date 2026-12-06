@@ -12,7 +12,13 @@ npm ci
 npm run dev
 ```
 
-Open the URL printed by Vite. The default result groups facility asset records by type. Search for a dataset by name, field, or amenity in the sidebar. Open **Build a query** to filter and sort individual records or count them by facility type or former municipality. For an inclusive amenity search, select **Listed amenities**, choose **Includes any of** and check the items. A facility listing several selected items counts once. **Edit query** opens the current result in the builder.
+Open the URL printed by Vite. The default result groups facility asset records by type. The **Datasets** panel shows the Toronto source, snapshot dates and coverage. Open **Build a query** to filter and sort individual records or count them by facility type or former municipality. For an inclusive amenity search, select **Listed amenities**, choose **Includes any of** and check the items. A facility listing several selected items counts once. **Edit query** opens the current result in the builder.
+
+Choose one of the 19 **Suggested questions** to see its reply immediately. For a typed question in **Ask Toronto**, press **Ask** or Enter. Counts and comparisons run without a model download. Try “How many Scarborough parks list either tennis or pickleball courts?” or “Which has more parks with playgrounds, Scarborough or North York?” Counts cover the whole city or one former municipality. A comparison shows each area’s count and their difference, including zeros and ties.
+
+After a count, ask “Which ones?” or select **Show names and addresses**. The follow-up lists matching records using the previous answer’s filters. After a list, “What are their addresses?” keeps its order and limit. Follow-ups run without a model download.
+
+Use **Edit query** to change an area or amenity filter. **New question** clears the reply and its context, then returns focus to the question field. Enable local AI for other free-form questions.
 
 The calculation panel shows the executed SQL, its bound values, the query plan and the snapshot used. A result can return up to 200 rows. The summary gives the total before the limit, and the CSV contains the returned rows. CSV exports prefix spreadsheet formula-like text with an apostrophe and preserve numeric cells.
 

@@ -1,8 +1,10 @@
 import { parse } from 'csv-parse/sync';
 import pointInPolygon from 'point-in-polygon-hao';
+import { datasetId, examples } from './toronto-examples.mjs';
 import { createHash } from 'node:crypto';
 import { mkdir, mkdtemp, readFile, rename, rm, writeFile } from 'node:fs/promises';
 import { basename, join } from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
 import { attribution, boundarySchema, licenceUrl, manifestSchema } from '../src/core/manifest.ts';
 import { validatePlan } from '../src/core/validate-plan.ts';
 
@@ -18,7 +20,6 @@ const municipalitySlug = 'former-municipality-boundaries';
 const municipalityResourceId = '4eadc3a3-bafa-44cf-a43f-f99a7fa98eb4';
 const municipalities = new Map(['Scarborough', 'East York', 'Etobicoke', 'North York', 'York', 'Old Toronto']
   .map((name) => [name === 'Old Toronto' ? 'TORONTO' : name.toUpperCase(), name]));
-const datasetId = 'toronto-parks';
 const sourceHeaders = ['_id', 'LOCATIONID', 'ASSET_ID', 'ASSET_NAME', 'TYPE', 'AMENITIES', 'ADDRESS', 'PHONE', 'URL', 'geometry'];
 const facilityTypes = new Set(['Park', 'Community Centre', 'Civic Centre']);
 const columns = [
@@ -34,50 +35,6 @@ const columns = [
 ];
 
 const measures = [{ id: 'record_count', operation: 'count', label: 'Facility records', description: 'Count the published facility asset records.' }];
-const basePlan = {
-  kind: 'query', datasetId, select: [], filters: [], groupBy: [], metrics: [],
-  sort: [], limit: 20, visualization: 'table',
-};
-const recordCount = { measureId: 'record_count', alias: 'total' };
-
-const examples = [
-  {
-    id: 'by-type',
-    question: 'How many facilities are listed by type?',
-    plan: { ...basePlan, groupBy: ['facility_type'], metrics: [recordCount], sort: [{ field: 'total', direction: 'desc' }] },
-  },
-  {
-    id: 'park-count',
-    question: 'How many parks are listed?',
-    plan: { ...basePlan, metrics: [recordCount], filters: [{ field: 'facility_type', op: 'eq', value: 'Park' }] },
-  },
-  {
-    id: 'off-leash-parks',
-    question: 'Which parks list a dog off-leash area?',
-    plan: {
-      ...basePlan, select: ['asset_name', 'address'], sort: [{ field: 'asset_name', direction: 'asc' }],
-      filters: [
-        { field: 'facility_type', op: 'eq', value: 'Park' },
-        { field: 'amenities', op: 'has_item', value: 'Dog Off-Leash Area' },
-      ],
-    },
-  },
-  {
-    id: 'scarborough-parks', question: 'How many parks are in Scarborough?',
-    plan: { ...basePlan, metrics: [recordCount], filters: [
-      { field: 'facility_type', op: 'eq', value: 'Park' },
-      { field: 'former_municipality', op: 'eq', value: 'Scarborough' },
-    ] },
-  },
-  {
-    id: 'either-court', question: 'How many parks list a tennis court or a pickleball court?',
-    plan: { ...basePlan, metrics: [recordCount], filters: [
-      { field: 'facility_type', op: 'eq', value: 'Park' },
-      { field: 'amenities', op: 'has_any', value: ['Tennis Court', 'Pickleball Court'] },
-    ] },
-  },
-];
-
 function sha256(bytes) {
   return createHash('sha256').update(bytes).digest('hex');
 }
@@ -299,6 +256,7 @@ function verifySnapshot(manifest, bytes) {
     throw new Error('The CSV row count does not match its manifest and source row count.');
   }
   for (const { plan } of manifest.examples) validatePlan(manifest, plan);
+  if (!isDeepStrictEqual(manifest.examples, examples)) throw new Error('The published questions differ from the Toronto question library.');
   return rows;
 }
 

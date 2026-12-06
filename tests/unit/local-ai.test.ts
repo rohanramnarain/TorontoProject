@@ -6,6 +6,22 @@ import { InvalidModelPlan, planQuestion } from '../../src/local-ai/plan-question
 const manifest = manifestSchema.parse(JSON.parse(readFileSync(new URL('../../public/data/manifest.json', import.meta.url), 'utf8')));
 type Complete = Parameters<typeof planQuestion>[2];
 
+it.each([
+  ['Which has more parks, York or Ottawa?', 'clarification'],
+  ['Which of York and Ottawa has more parks?', 'clarification'],
+  ['Compare Scarborough and North York.', 'clarification'],
+  ['Compare parks in East York, York and Scarborough.', 'clarification'],
+  ['Compare parks in York and York.', 'clarification'],
+  ['Compare parks open this weekend in York and North York.', 'unsupported'],
+  ['Compare parks with washrooms near schools in York and Scarborough.', 'unsupported'],
+  ['Compare park counts per capita in York and East York.', 'unsupported'],
+  ['Compare parks with a tennis court or an ice cream stand in York and Scarborough.', 'unsupported'],
+])('keeps every requested constraint or stops the comparison for %s', async (question, kind) => {
+  const complete = vi.fn<Complete>();
+  await expect(planQuestion(manifest, question, complete)).resolves.toMatchObject({ kind });
+  expect(complete).not.toHaveBeenCalled();
+});
+
 it('hydrates a compact model response into the validated plan for the active dataset', async () => {
   const complete = vi.fn<Complete>().mockResolvedValue(JSON.stringify({
     kind: 'query', mode: 'summary',
@@ -87,6 +103,34 @@ it('preserves an explicit group ranking even if the model drafts a record list',
     kind: 'query', select: [], groupBy: ['facility_type'], limit: 1,
     sort: [{ field: 'metric_result', direction: 'desc' }],
   });
+});
+
+it('returns a count for an explicit how-many question even when the model lists individual parks', async () => {
+  const complete = vi.fn<Complete>().mockResolvedValue('{"kind":"query","mode":"records","select":["asset_name"],"filters":[]}');
+  await expect(planQuestion(manifest, 'How many East York parks list a playground?', complete)).resolves.toMatchObject({
+    kind: 'query', select: [], groupBy: [], metrics: [{ measureId: 'record_count', alias: 'metric_result' }],
+    filters: [{ field: 'facility_type', op: 'eq', value: 'Park' }, { field: 'former_municipality', op: 'eq', value: 'East York' },
+      { field: 'amenities', op: 'has_item', value: 'Playground' }],
+  });
+});
+
+it.each([
+  ['How many facilities have a blank amenities field?', 'amenities'],
+  ['Count records with a missing address.', 'address'],
+])('counts nulls in the named nullable column for %s', async (question, field) => {
+  const complete = vi.fn<Complete>();
+  await expect(planQuestion(manifest, question, complete)).resolves.toMatchObject({
+    kind: 'query', filters: [{ field, op: 'is_null' }], metrics: [{ measureId: 'record_count', alias: 'metric_result' }],
+  });
+  expect(complete).not.toHaveBeenCalled();
+});
+
+it('does not drop an additional restriction from a missing-field count', async () => {
+  const complete = vi.fn<Complete>().mockResolvedValue('{"kind":"query","mode":"summary","filters":[{"field":"amenities","op":"is_null"}]}');
+  await expect(planQuestion(manifest, 'How many facilities have a blank amenities field in Scarborough?', complete)).resolves.toMatchObject({
+    kind: 'query', filters: [{ field: 'former_municipality', op: 'eq', value: 'Scarborough' }, { field: 'amenities', op: 'is_null' }],
+  });
+  expect(complete).toHaveBeenCalledOnce();
 });
 
 it.each([

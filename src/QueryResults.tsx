@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowUpRight, ChartNoAxesColumn, ChevronDown, Download, Map, Pencil, Table2 } from 'lucide-react';
+import { ArrowUpRight, ChartNoAxesColumn, ChevronDown, Download, List, Map, Pencil, Table2 } from 'lucide-react';
 import { ResultMap } from './ResultMap';
 import { resultCsv } from './core/export-csv';
 import type { DatasetManifest } from './core/manifest';
@@ -63,6 +63,17 @@ function ResultTable({ result }: { result: QueryResult }) {
   );
 }
 
+function comparisonSummary(result: QueryResult) {
+  if (!result.plan.compareValues || result.rows.length !== 2) return;
+  const [[first, a], [second, b]] = result.rows;
+  if (typeof a !== 'bigint' || typeof b !== 'bigint') return;
+  if (a === b) return `${first} and ${second} are tied at ${formatCount(a)} matching ${a === 1n ? 'record' : 'records'} each.`;
+  const difference = a > b ? a - b : b - a;
+  const fewer = result.plan.sort[0]?.field === result.plan.metrics[0].alias && result.plan.sort[0]?.direction === 'asc';
+  const lead = fewer ? a < b : a > b;
+  return `${lead ? first : second} has ${formatCount(difference)} ${fewer ? 'fewer' : 'more'} matching ${difference === 1n ? 'record' : 'records'} than ${lead ? second : first}.`;
+}
+
 function ResultChart({ result }: { result: QueryResult }) {
   const groups = result.rows.slice(0, 30);
   const values = groups.map(([, value]) => value === null ? 0 : Number(value));
@@ -124,8 +135,8 @@ function Calculation({ result, manifest }: { result: QueryResult; manifest: Data
   );
 }
 
-function CompletedQuery({ result, manifest, onEdit }: {
-  result: QueryResult; manifest: DatasetManifest; onEdit: () => void;
+function CompletedQuery({ result, manifest, onEdit, onListMatches }: {
+  result: QueryResult; manifest: DatasetManifest; onEdit: () => void; onListMatches?: () => void;
 }) {
   const chart = result.plan.groupBy.length === 1 && result.plan.metrics.length === 1 && result.rows.some((row) => row[1] !== null);
   const map = Boolean(manifest.geo && result.points.length);
@@ -133,9 +144,11 @@ function CompletedQuery({ result, manifest, onEdit }: {
   const [view, setView] = useState(preferred === 'bar' && !chart || preferred === 'map' && !map ? 'table' : preferred);
   const scalar = result.plan.metrics.length === 1 && result.plan.groupBy.length === 0;
   const scalarMeasure = scalar ? manifest.measures.find(({ id }) => id === result.plan.metrics[0].measureId) : undefined;
+  const comparison = comparisonSummary(result);
 
   return (
     <>
+      {comparison && <p className="comparison-answer">{comparison}</p>}
       {scalar ? (
         <div className="count-result">
           <strong>{formatCell(result.rows[0]?.[0] ?? null)}</strong>
@@ -162,6 +175,7 @@ function CompletedQuery({ result, manifest, onEdit }: {
       {view === 'bar' && chart && <ResultChart result={result} />}
       {view === 'map' && map && <ResultMap points={result.points} boundary={manifest.geo?.boundary} resultCount={result.rows.length} />}
       <div className="result-actions">
+        {onListMatches && <button className="outline-button" type="button" onClick={onListMatches}><List size={16} aria-hidden="true" /> Show names and addresses</button>}
         <button className="outline-button" type="button" onClick={onEdit}><Pencil size={15} aria-hidden="true" /> Edit query</button>
         <button className="outline-button" type="button" onClick={() => download(result)}><Download size={16} aria-hidden="true" /> Download CSV</button>
       </div>
@@ -170,16 +184,18 @@ function CompletedQuery({ result, manifest, onEdit }: {
   );
 }
 
-export function QueryResults({ state, manifest, origin, question, onRetry, onCancel, onEdit }: {
-  state: QueryState; manifest: DatasetManifest; origin: 'Example query' | 'Manual query' | 'AI-generated query'; question?: string;
-  onRetry: () => void; onCancel: () => void; onEdit: () => void;
+export function QueryResults({ state, manifest, origin, question, followsQuestion, onRetry, onCancel, onEdit, onListMatches, inConversation }: {
+  state: QueryState; manifest: DatasetManifest; origin: 'Example query' | 'Manual query' | 'AI-generated query' | 'Area comparison' | 'Record count' | 'Follow-up query';
+  question?: string; followsQuestion?: string; inConversation: boolean;
+  onRetry: () => void; onCancel: () => void; onEdit: () => void; onListMatches?: () => void;
 }) {
   return (
     <section className="results" aria-labelledby="results-heading">
       <div className="results-heading">
         <div>
-          <h2 id="results-heading">Results</h2>
+          <h2 className={inConversation ? 'sr-only' : undefined} id="results-heading" tabIndex={-1}>Results</h2>
           {question && <p className="result-question">{question}</p>}
+          {followsQuestion && <p className="result-context">Based on “{followsQuestion}”</p>}
         </div>
         <span className="result-origin">{origin}</span>
       </div>
@@ -195,7 +211,7 @@ export function QueryResults({ state, manifest, origin, question, onRetry, onCan
           <button type="button" className="outline-button" onClick={onRetry}>Try again</button>
         </div>
       )}
-      {state.status === 'ready' && <CompletedQuery result={state.result} manifest={manifest} onEdit={onEdit} />}
+      {state.status === 'ready' && <CompletedQuery result={state.result} manifest={manifest} onEdit={onEdit} onListMatches={onListMatches} />}
       <div className="sr-only" role="status">{state.status === 'ready' ? rowSummary(state.result, manifest) : ''}</div>
     </section>
   );

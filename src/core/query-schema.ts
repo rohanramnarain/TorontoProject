@@ -24,6 +24,7 @@ export const queryPlanSchema = z.strictObject({
   select: z.array(identifier).max(12),
   filters: z.array(filter).max(maxFilters),
   groupBy: z.array(identifier).max(2),
+  compareValues: z.tuple([z.string().min(1).max(maxFilterLength), z.string().min(1).max(maxFilterLength)]).optional(),
   metrics: z.array(z.strictObject({ measureId: identifier, alias: identifier })).max(3),
   sort: z.array(z.strictObject({ field: identifier, direction: z.enum(['asc', 'desc']) })).max(3),
   limit: z.int().min(1).max(maxRows),

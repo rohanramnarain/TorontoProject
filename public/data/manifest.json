@@ -337,6 +337,521 @@
         "limit": 20,
         "visualization": "table"
       }
+    },
+    {
+      "id": "both-courts",
+      "question": "How many parks list both tennis and pickleball courts?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "amenities",
+            "op": "has_item",
+            "value": "Tennis Court"
+          },
+          {
+            "field": "amenities",
+            "op": "has_item",
+            "value": "Pickleball Court"
+          }
+        ],
+        "groupBy": [],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [],
+        "limit": 20,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "scarborough-courts",
+      "question": "How many Scarborough parks list tennis or pickleball courts?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "former_municipality",
+            "op": "eq",
+            "value": "Scarborough"
+          },
+          {
+            "field": "amenities",
+            "op": "has_any",
+            "value": [
+              "Tennis Court",
+              "Pickleball Court"
+            ]
+          }
+        ],
+        "groupBy": [],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [],
+        "limit": 20,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "north-york-playgrounds",
+      "question": "How many North York parks list a playground?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "former_municipality",
+            "op": "eq",
+            "value": "North York"
+          },
+          {
+            "field": "amenities",
+            "op": "has_item",
+            "value": "Playground"
+          }
+        ],
+        "groupBy": [],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [],
+        "limit": 20,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "etobicoke-dogs",
+      "question": "List the first five Etobicoke parks with a dog off-leash area alphabetically.",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [
+          "asset_name",
+          "address"
+        ],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "former_municipality",
+            "op": "eq",
+            "value": "Etobicoke"
+          },
+          {
+            "field": "amenities",
+            "op": "has_item",
+            "value": "Dog Off-Leash Area"
+          }
+        ],
+        "groupBy": [],
+        "metrics": [],
+        "sort": [
+          {
+            "field": "asset_name",
+            "direction": "asc"
+          }
+        ],
+        "limit": 5,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "east-york-washrooms",
+      "question": "How many East York parks list a washroom?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "former_municipality",
+            "op": "eq",
+            "value": "East York"
+          },
+          {
+            "field": "amenities",
+            "op": "has_item",
+            "value": "Washroom"
+          }
+        ],
+        "groupBy": [],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [],
+        "limit": 20,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "york-basketball",
+      "question": "How many parks in York list a basketball court?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "former_municipality",
+            "op": "eq",
+            "value": "York"
+          },
+          {
+            "field": "amenities",
+            "op": "has_item",
+            "value": "Basketball Court"
+          }
+        ],
+        "groupBy": [],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [],
+        "limit": 20,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "old-toronto-ping-pong",
+      "question": "List the first five Old Toronto parks with outdoor ping pong alphabetically.",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [
+          "asset_name",
+          "address"
+        ],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "former_municipality",
+            "op": "eq",
+            "value": "Old Toronto"
+          },
+          {
+            "field": "amenities",
+            "op": "has_item",
+            "value": "Outdoor Ping Pong/Table Tennis"
+          }
+        ],
+        "groupBy": [],
+        "metrics": [],
+        "sort": [
+          {
+            "field": "asset_name",
+            "direction": "asc"
+          }
+        ],
+        "limit": 5,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "centre-washrooms",
+      "question": "How many community centres list a washroom?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Community Centre"
+          },
+          {
+            "field": "amenities",
+            "op": "has_item",
+            "value": "Washroom"
+          }
+        ],
+        "groupBy": [],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [],
+        "limit": 20,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "parks-by-area",
+      "question": "How many parks are listed by former municipality?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          }
+        ],
+        "groupBy": [
+          "former_municipality"
+        ],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [
+          {
+            "field": "total",
+            "direction": "desc"
+          }
+        ],
+        "limit": 20,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "playgrounds-washrooms",
+      "question": "How many parks list both a playground and a washroom?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "amenities",
+            "op": "has_item",
+            "value": "Playground"
+          },
+          {
+            "field": "amenities",
+            "op": "has_item",
+            "value": "Washroom"
+          }
+        ],
+        "groupBy": [],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [],
+        "limit": 20,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "blank-amenities",
+      "question": "How many facilities have a blank amenity list?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "amenities",
+            "op": "is_null"
+          }
+        ],
+        "groupBy": [],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [],
+        "limit": 20,
+        "visualization": "table"
+      }
+    },
+    {
+      "id": "compare-playgrounds",
+      "question": "Which has more parks with playgrounds, Scarborough or North York?",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "amenities",
+            "op": "has_item",
+            "value": "Playground"
+          }
+        ],
+        "groupBy": [
+          "former_municipality"
+        ],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [
+          {
+            "field": "total",
+            "direction": "desc"
+          }
+        ],
+        "limit": 2,
+        "visualization": "table",
+        "compareValues": [
+          "Scarborough",
+          "North York"
+        ]
+      }
+    },
+    {
+      "id": "compare-courts",
+      "question": "Compare parks with tennis or pickleball courts in East York and York.",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "amenities",
+            "op": "has_any",
+            "value": [
+              "Tennis Court",
+              "Pickleball Court"
+            ]
+          }
+        ],
+        "groupBy": [
+          "former_municipality"
+        ],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [
+          {
+            "field": "total",
+            "direction": "desc"
+          }
+        ],
+        "limit": 2,
+        "visualization": "table",
+        "compareValues": [
+          "East York",
+          "York"
+        ]
+      }
+    },
+    {
+      "id": "compare-beaches",
+      "question": "Compare parks with beaches in Old Toronto and North York.",
+      "plan": {
+        "kind": "query",
+        "datasetId": "toronto-parks",
+        "select": [],
+        "filters": [
+          {
+            "field": "facility_type",
+            "op": "eq",
+            "value": "Park"
+          },
+          {
+            "field": "amenities",
+            "op": "has_item",
+            "value": "Beach"
+          }
+        ],
+        "groupBy": [
+          "former_municipality"
+        ],
+        "metrics": [
+          {
+            "measureId": "record_count",
+            "alias": "total"
+          }
+        ],
+        "sort": [
+          {
+            "field": "total",
+            "direction": "desc"
+          }
+        ],
+        "limit": 2,
+        "visualization": "table",
+        "compareValues": [
+          "Old Toronto",
+          "North York"
+        ]
+      }
     }
   ],
   "limitations": [
